@@ -1,8 +1,8 @@
 schema: 1
-name: node-fastify-api
+name: go-fiber-tasks-api
 type: service
 service_name: api
-description: Node + Fastify + TypeBox reference API (project tasks and user profile)
+description: Go + Fiber tasks & profile reference API (pairs with solid-customer-console)
 cli: ">=0.18.0"
 
 requires:
@@ -25,4 +25,4 @@ fragments:
 app:
   compose: docker-compose.yml
 next:
-  - "cd [[.ServiceName]] && npm install && npm run dev"
+  - "cd [[.ServiceName]] && go mod tidy && go run ."

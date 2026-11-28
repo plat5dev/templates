@@ -1,8 +1,8 @@
 schema: 1
-name: bun-effect-api
+name: bun-effect-tasks-api
 type: service
 service_name: api
-description: Bun + Effect reference API (project tasks and user profile)
+description: Bun + Effect tasks & profile reference API (pairs with solid-customer-console)
 cli: ">=0.18.0"
 
 requires:

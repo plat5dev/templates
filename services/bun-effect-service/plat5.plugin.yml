@@ -1,0 +1,26 @@
+schema: 1
+name: bun-effect-service
+type: service
+service_name: service
+description: Bare Bun + Effect domain service mounted at /<name> (use --as <name>)
+cli: ">=0.18.0"
+
+requires:
+  kinds: [organization]
+
+target: "[[.ServiceName]]"
+render:
+  - docker-compose.yml
+  - services/service.yml
+  - package.json
+
+fragments:
+  services:
+    - src: services/service.yml
+      dest: "services/[[.ServiceName]].yml"
+  compose: docker-compose.yml
+
+app:
+  compose: docker-compose.yml
+next:
+  - "cd [[.ServiceName]] && bun install && bun run dev"

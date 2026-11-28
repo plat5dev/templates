@@ -1,0 +1,10 @@
+# Routes for [[.ServiceName]] at the Plat5 gateway.
+[[.ServiceName]]:
+  url: http://[[.ServiceName]]:3000
+  scopes:
+    organization:
+      upstream_prefix: /orgs/{organization.id}
+      routes:
+        - path: /[[.ServiceName]]
+          methods:
+            GET: { permissions: [[.Perm "organization" "read"]] }

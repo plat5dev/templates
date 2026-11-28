@@ -1,12 +1,15 @@
 schema: 1
-name: go-topaz-api
+name: go-topaz-documents-api
 type: service
 service_name: api
-description: Go + Fiber API with Topaz AuthZEN 1.0 ReBAC (record-level documents, wrapped lifecycle routes)
+description: Go + Fiber documents & sharing API using Topaz Directory v3 ReBAC (AuthZEN 1.0)
 cli: ">=0.18.0"
 
 requires:
   kinds: [organization, project]
+
+conflicts:
+  - id: topaz
 
 capabilities:
   permission_separator: "_"

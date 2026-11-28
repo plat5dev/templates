@@ -1,0 +1,27 @@
+services:
+  [[.ServiceName]]:
+    build:
+      context: .
+      target: local
+    labels:
+      service.name: [[.ServiceName]]
+      service.namespace: [[.ServiceName]]
+    environment:
+      PORT: 3000
+      INTERNAL_PORT: 3001
+      SERVICE_NAME: [[.ServiceName]]
+      ROUTE_PREFIX: /[[.ServiceName]]
+      OTEL_SERVICE_NAME: [[.ServiceName]]
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=[[.ServiceName]],deployment.environment=docker
+      IDENTITY_INTERNAL_URL: http://identity:3001
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+    volumes:
+      - ./src:/app/src
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:3001/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped

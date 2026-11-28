@@ -1,20 +1,18 @@
 schema: 1
-name: go-fiber-api
+name: node-fastify-service
 type: service
-service_name: api
-description: Go + Fiber reference API (project tasks and user profile)
+service_name: service
+description: Bare Node + Fastify domain service mounted at /<name> (use --as <name>)
 cli: ">=0.18.0"
 
 requires:
-  kinds: [organization, project]
+  kinds: [organization]
 
 target: "[[.ServiceName]]"
 render:
   - docker-compose.yml
   - services/service.yml
-exclude:
-  - AGENTS.md
-  - plat5.template.yml
+  - package.json
 
 fragments:
   services:
@@ -25,4 +23,4 @@ fragments:
 app:
   compose: docker-compose.yml
 next:
-  - "cd [[.ServiceName]] && go mod tidy && go run ."
+  - "cd [[.ServiceName]] && npm install && npm run dev"

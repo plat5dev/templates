@@ -1,0 +1,26 @@
+schema: 1
+name: go-fiber-service
+type: service
+service_name: service
+description: Bare Go + Fiber domain service mounted at /<name> (use --as <name>)
+cli: ">=0.18.0"
+
+requires:
+  kinds: [organization]
+
+target: "[[.ServiceName]]"
+render:
+  - docker-compose.yml
+  - services/service.yml
+  - go.mod
+
+fragments:
+  services:
+    - src: services/service.yml
+      dest: "services/[[.ServiceName]].yml"
+  compose: docker-compose.yml
+
+app:
+  compose: docker-compose.yml
+next:
+  - "cd [[.ServiceName]] && go mod tidy && go run ."
