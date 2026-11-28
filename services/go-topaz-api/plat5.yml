@@ -1,0 +1,33 @@
+# The deployment's config (https://github.com/plat5dev/plat5/blob/master/docs/concepts/config.md).
+# This starter uses external OpenID AuthZEN 1.0 authorization backed by Topaz
+# (topaz/manifest.yaml) instead of built-in RBAC.
+#
+# Topaz forbids ':' in permission identifiers, so all permissions use '_'
+# (configured via routes.permission_separator: "_" in plat5.local.yml).
+# POST /orgs and POST /orgs/{organization}/projects are claimed by services/api.yml
+# so the API synchronously bootstraps Topaz relations on node creation;
+# plat5 routes generate skips those routes automatically.
+deletion_grace: 30d
+reserved_slugs: [new, settings, api, admin]
+kinds:
+  organization:
+    path: /orgs/{organization}
+    list_permission: organization_read
+  project:
+    parent: organization
+    path: /projects/{project}
+    list_permission: project_read
+    bind_creator: false
+authorizer:
+  url: http://topaz:9393
+  timeout: 2s
+  cache_ttl: 5s
+  negative_cache_ttl: 2s
+rate_limits:
+  standard: { requests: 100, window: 1s }
+defaults:
+  rate_limit: [standard]
+services:
+  - services/identity.yml
+  - services/audit.yml
+  - services/api.yml

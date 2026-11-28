@@ -1,0 +1,44 @@
+schema: 1
+name: go-topaz-api
+type: service
+service_name: api
+description: Go + Fiber API with Topaz AuthZEN 1.0 ReBAC (record-level documents, wrapped lifecycle routes)
+cli: ">=0.18.0"
+
+requires:
+  kinds: [organization, project]
+
+capabilities:
+  permission_separator: "_"
+  authz_style: rebac
+
+target: "[[.ServiceName]]"
+render:
+  - services/api.yml
+exclude:
+  - AGENTS.md
+  - plat5.template.yml
+
+fragments:
+  plat5:
+    roles: null
+    creator_role: null
+    custom_roles: null
+    permissions: null
+    authorizer:
+      url: http://topaz:9393
+      timeout: 2s
+      cache_ttl: 5s
+      negative_cache_ttl: 2s
+  local:
+    routes:
+      permission_separator: "_"
+  services:
+    - src: services/api.yml
+      dest: "services/[[.ServiceName]].yml"
+  compose: docker-compose.yml
+
+app:
+  compose: docker-compose.yml
+next:
+  - "cd [[.ServiceName]] && go mod tidy && go run ."

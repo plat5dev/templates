@@ -1,0 +1,33 @@
+# No name: the project is the directory name, so each app made from this starter is its own.
+services:
+  [[.ServiceName]]:
+    build:
+      context: .
+      target: local
+    labels:
+      service.name: [[.ServiceName]]
+      service.namespace: [[.ServiceName]]
+    environment:
+      PORT: 3000
+      INTERNAL_PORT: 3001
+      DATABASE_PATH: /data/app.db
+      OTEL_SERVICE_NAME: [[.ServiceName]]
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=[[.ServiceName]],deployment.environment=docker
+      IDENTITY_INTERNAL_URL: http://identity:3001
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+    volumes:
+      - .:/app
+      - [[.ServiceName]]_data:/data
+      - [[.ServiceName]]_go_mod_cache:/go/pkg/mod
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3001/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  [[.ServiceName]]_data:
+  [[.ServiceName]]_go_mod_cache:

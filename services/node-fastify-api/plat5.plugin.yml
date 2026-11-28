@@ -1,0 +1,28 @@
+schema: 1
+name: node-fastify-api
+type: service
+service_name: api
+description: Node + Fastify + TypeBox reference API (project tasks and user profile)
+cli: ">=0.18.0"
+
+requires:
+  kinds: [organization, project]
+
+target: "[[.ServiceName]]"
+render:
+  - docker-compose.yml
+  - services/service.yml
+exclude:
+  - AGENTS.md
+  - plat5.template.yml
+
+fragments:
+  services:
+    - src: services/service.yml
+      dest: "services/[[.ServiceName]].yml"
+  compose: docker-compose.yml
+
+app:
+  compose: docker-compose.yml
+next:
+  - "cd [[.ServiceName]] && npm install && npm run dev"

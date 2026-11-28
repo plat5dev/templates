@@ -1,0 +1,21 @@
+schema: 1
+name: solid-operator-console
+type: operator-console
+description: Vite + Solid 2 + TanStack console for your operators (tree, people, tasks, audit)
+cli: ">=0.18.0"
+
+requires:
+  operator: true
+
+target: operator-console
+exclude:
+  - .github
+  - AGENTS.md
+  - plat5.template.yml
+
+fragments:
+  compose: docker-compose.yml
+
+app:
+  compose: docker-compose.yml
+  web: http://localhost:5412

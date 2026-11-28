@@ -1,0 +1,28 @@
+schema: 1
+name: go-fiber-api
+type: service
+service_name: api
+description: Go + Fiber reference API (project tasks and user profile)
+cli: ">=0.18.0"
+
+requires:
+  kinds: [organization, project]
+
+target: "[[.ServiceName]]"
+render:
+  - docker-compose.yml
+  - services/service.yml
+exclude:
+  - AGENTS.md
+  - plat5.template.yml
+
+fragments:
+  services:
+    - src: services/service.yml
+      dest: "services/[[.ServiceName]].yml"
+  compose: docker-compose.yml
+
+app:
+  compose: docker-compose.yml
+next:
+  - "cd [[.ServiceName]] && go mod tidy && go run ."
