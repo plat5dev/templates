@@ -1,42 +1,19 @@
 # No name: the project is the directory name, so each app made from this starter is its own.
 
 services:
-  topaz:
-    image: ghcr.io/aserto-dev/topaz:0.33.28
-    command: ["run", "--config-file", "/config/config.yaml"]
-    ports:
-      - "127.0.0.1:9393:9393"
-    volumes:
-      - ./topaz/config.yaml:/config/config.yaml:ro
-      - topaz_data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9393/api/v3/directory/manifest >/dev/null 2>&1 || exit 1"]
-      interval: 5s
-      timeout: 3s
-      retries: 15
-      start_period: 5s
-    restart: unless-stopped
-
-  api:
+  [[.ServiceName]]:
     build:
       context: .
       target: local
     labels:
-      service.name: api
-      service.namespace: api
-    depends_on:
-      topaz:
-        condition: service_started
-    # The gateway reaches this container on the Plat5 network (plat5 start puts
-    # both api and topaz there), so the host port is bound to 127.0.0.1 only.
-    ports:
-      - "127.0.0.1:3000:3000"
+      service.name: [[.ServiceName]]
+      service.namespace: [[.ServiceName]]
     environment:
       PORT: 3000
       INTERNAL_PORT: 3001
       DATABASE_PATH: /data/app.db
-      OTEL_SERVICE_NAME: api
-      OTEL_RESOURCE_ATTRIBUTES: service.namespace=api,deployment.environment=docker
+      OTEL_SERVICE_NAME: [[.ServiceName]]
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=[[.ServiceName]],deployment.environment=docker
       # Identity's public API on the private network (used by POST /orgs and
       # POST /orgs/{org}/projects wrappers).
       IDENTITY_URL: http://identity:3000
@@ -47,10 +24,11 @@ services:
       TOPAZ_MANIFEST_PATH: /app/topaz/manifest.yaml
       # Where to send traces and metrics. plat5 start sets it when observability is on.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
     volumes:
       - .:/app
-      - sqlite_data:/data
-      - go_mod_cache:/go/pkg/mod
+      - [[.ServiceName]]_data:/data
+      - [[.ServiceName]]_go_mod_cache:/go/pkg/mod
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3001/health/ready"]
       interval: 10s
@@ -60,6 +38,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  topaz_data:
-  sqlite_data:
-  go_mod_cache:
+  [[.ServiceName]]_data:
+  [[.ServiceName]]_go_mod_cache:

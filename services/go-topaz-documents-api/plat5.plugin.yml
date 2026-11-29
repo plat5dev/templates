@@ -17,6 +17,7 @@ capabilities:
 
 target: "[[.ServiceName]]"
 render:
+  - docker-compose.yml
   - services/api.yml
 exclude:
   - AGENTS.md
@@ -39,6 +40,7 @@ fragments:
   services:
     - src: services/api.yml
       dest: "services/[[.ServiceName]].yml"
+  infra_compose: docker-compose.infra.yml
   compose: docker-compose.yml
 
 app:

@@ -6,7 +6,7 @@ Every template is a self-contained Plat5 plugin with a `plat5.plugin.yml` manife
 
 ## Bare Service Starters (`type: service`, multi-instance via `--as <name>`)
 
-Domain-free skeletons with health checks, OpenTelemetry wiring, and a clean `/[[.ServiceName]]` route — ideal for adding independent domain slices (`orders`, `billing`, `notifications`, …).
+Domain-free skeletons with health checks, OTLP environment hooks, and a clean `/[[.ServiceName]]` route — ideal for adding independent domain slices (`orders`, `billing`, `notifications`, …).
 
 | Path | Stack | Notes |
 |------|-------|-------|

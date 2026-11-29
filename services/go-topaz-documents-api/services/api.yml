@@ -4,8 +4,8 @@
 # - Serves project-scoped documents with record-level Topaz authorization
 #   (resource: { type: document, id: "{project.id}:{doc_id}" }) and sharing.
 # - Serves the person's own profile at /user/profile.
-api:
-  url: http://api:3000
+[[.ServiceName]]:
+  url: http://[[.ServiceName]]:3000
   scopes:
     organization:
       upstream_prefix: /orgs/{organization.id}

@@ -71,8 +71,8 @@ export const tasksStore = (db: Db) => {
 
 export type TasksStore = ReturnType<typeof tasksStore>
 
-/** Permission a task's assignee must hold on the project (matches services/api.yml). */
-export const ASSIGNEE_PERMISSION = "project:read"
+/** Permission a task's assignee must hold on the project (matches services/service.yml). */
+export const ASSIGNEE_PERMISSION = process.env.TASK_ASSIGNEE_PERMISSION || "project:read"
 
 export type TaskRoutesOptions = {
   store: TasksStore

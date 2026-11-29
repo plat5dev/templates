@@ -1,5 +1,5 @@
 {
-  "name": "{{project_id}}",
+  "name": "bun-effect-tasks-api",
   "version": "0.0.0",
   "private": true,
   "type": "module",

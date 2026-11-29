@@ -14,8 +14,8 @@ import { ListParams, type Page, pageOf, trim, Ulid } from "./plat5/Pagination.js
 const ulid = monotonicFactory()
 
 export const MEMBER_HEADER = "x-plat5-member-id"
-/** Permission a task's assignee must hold on the project (matches services/api.yml's read permission). */
-export const ASSIGNEE_PERMISSION = "project:read"
+/** Permission a task's assignee must hold on the project (matches services/service.yml's read permission). */
+export const ASSIGNEE_PERMISSION = process.env.TASK_ASSIGNEE_PERMISSION || "project:read"
 
 export const TaskId = Schema.String.pipe(Schema.brand("TaskId"))
 export type TaskId = typeof TaskId.Type

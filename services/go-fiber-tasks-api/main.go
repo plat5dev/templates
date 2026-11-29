@@ -56,7 +56,7 @@ func run() error {
 	defer sqlDB.Close()
 
 	app := newApp(
-		newTaskHandler(newTaskStore(sqlDB), newAccessClient(identityURL), defaultTaskAssigneePermission),
+		newTaskHandler(newTaskStore(sqlDB), newAccessClient(identityURL), env("TASK_ASSIGNEE_PERMISSION", defaultTaskAssigneePermission)),
 		newProfileHandler(newProfileStore(sqlDB)),
 	)
 

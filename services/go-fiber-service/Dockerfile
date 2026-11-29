@@ -1,18 +1,15 @@
 FROM golang:1.27-trixie AS local
 WORKDIR /app
 RUN go install github.com/air-verse/air@v1.67.4
-COPY go.mod ./
-RUN go mod download
 COPY . .
+RUN go mod tidy
 ENV PORT=3000 INTERNAL_PORT=3001
 CMD ["air", "-c", ".air.toml"]
 
 FROM golang:1.27-trixie AS builder
 WORKDIR /app
-COPY go.mod ./
-RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
-RUN --mount=type=cache,target=/go/pkg/mod CGO_ENABLED=0 GOOS=linux go build -o server ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod tidy && CGO_ENABLED=0 GOOS=linux go build -o server ./
 
 FROM debian:trixie-slim AS prod
 WORKDIR /app
