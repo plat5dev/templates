@@ -32,7 +32,7 @@ export function useMemberNames(refs: Accessor<MemberRef[]>): Accessor<Map<string
               ...queries.member(rootId, memberId),
               staleTime: 5 * 60_000,
             })
-            return [memberId, { name: m.name, serviceAccount: m.principal === "service_account" }]
+            return [memberId, { name: m.name, serviceAccount: m.type === "service_account" }]
           } catch {
             return [memberId, { name: null, serviceAccount: false }]
           }

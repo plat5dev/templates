@@ -28,7 +28,6 @@ fragments:
     roles: null
     creator_role: null
     custom_roles: null
-    permissions: null
     authorizer:
       url: http://topaz:9393
       timeout: 2s

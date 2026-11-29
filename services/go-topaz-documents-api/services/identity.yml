@@ -33,15 +33,10 @@ identity:
           upstream: /nodes/{organization.id}/memberships/{member.id}
           methods:
             GET: { permissions: any_member }
+        - path: /membership
+          upstream: /nodes/{organization.id}/members/{member.id}
+          methods:
             DELETE: { permissions: any_member }
-        - path: /bindings
-          methods:
-            GET: { permissions: organization_bindings_read }
-            POST: { permissions: organization_bindings_write }
-        - path: /bindings/{binding_id}
-          methods:
-            PATCH: { permissions: organization_bindings_write }
-            DELETE: { permissions: organization_bindings_write }
         - path: /service-accounts
           methods:
             GET: { permissions: organization_bindings_read }
@@ -66,18 +61,6 @@ identity:
         - path: /invites/{invite_id}
           methods:
             DELETE: { permissions: organization_bindings_write }
-        - path: /roles
-          methods:
-            GET: { permissions: any_member }
-            POST: { permissions: organization_bindings_write }
-        - path: /roles/{role_id}
-          methods:
-            GET: { permissions: any_member }
-            PATCH: { permissions: organization_bindings_write }
-            DELETE: { permissions: organization_bindings_write }
-        - path: /permissions
-          methods:
-            GET: { permissions: organization_bindings_read }
         - path: /security-policy
           methods:
             GET: { permissions: organization_bindings_read }
@@ -92,22 +75,6 @@ identity:
         - path: /members/{member_id}/status
           methods:
             PATCH: { permissions: organization_bindings_write }
-        - path: /groups
-          methods:
-            GET: { permissions: organization_bindings_read }
-            POST: { permissions: organization_bindings_write }
-        - path: /groups/{group_id}
-          methods:
-            GET: { permissions: organization_bindings_read }
-            PATCH: { permissions: organization_bindings_write }
-            DELETE: { permissions: organization_bindings_write }
-        - path: /groups/{group_id}/members
-          methods:
-            GET: { permissions: organization_bindings_read }
-            POST: { permissions: organization_bindings_write }
-        - path: /groups/{group_id}/members/{member_id}
-          methods:
-            DELETE: { permissions: organization_bindings_write }
     project:
       upstream_prefix: /nodes/{project.id}
       routes:
@@ -124,14 +91,6 @@ identity:
           upstream: /nodes/{project.id}/memberships/{member.id}
           methods:
             GET: { permissions: any_member }
-        - path: /bindings
-          methods:
-            GET: { permissions: project_bindings_read }
-            POST: { permissions: project_bindings_write }
-        - path: /bindings/{binding_id}
-          methods:
-            PATCH: { permissions: project_bindings_write }
-            DELETE: { permissions: project_bindings_write }
         - path: /service-accounts
           methods:
             GET: { permissions: project_bindings_read }
@@ -149,16 +108,6 @@ identity:
           methods:
             PATCH: { permissions: project_bindings_write }
             DELETE: { permissions: project_bindings_write }
-        - path: /invites
-          methods:
-            GET: { permissions: guests_write }
-            POST: { permissions: guests_write }
-        - path: /invites/{invite_id}
-          methods:
-            DELETE: { permissions: guests_write }
-        - path: /roles
-          methods:
-            GET: { permissions: any_member }
     user:
       routes:
         - path: /user

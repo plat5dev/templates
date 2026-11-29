@@ -97,7 +97,7 @@ export function MemberPage() {
           const m = () => memberQuery.data!
           const rootWritable = () => rootQuery.isSuccess && writable(rootQuery.data)
           const canToggleStatus = () => m().status !== "removed" && rootWritable()
-          const canRemove = () => m().status !== "removed" && m().principal === "person" && rootWritable()
+          const canRemove = () => m().status !== "removed" && rootWritable()
 
           return (
             <>
@@ -158,16 +158,13 @@ export function MemberPage() {
                     <DetailRow label="Member ID">
                       <Id value={m().id} copy />
                     </DetailRow>
-                    <DetailRow label="Principal">
-                      <Show when={m().principal === "person"} fallback="service account">
+                    <DetailRow label="Type">
+                      <Show when={m().type === "user"} fallback="service account">
                         <span class="inline-flex flex-wrap items-center gap-2">
-                          <span>person</span>
+                          <span>user</span>
                           <PersonLink memberId={m().id} />
                         </span>
                       </Show>
-                    </DetailRow>
-                    <DetailRow label="Guest">
-                      {m().guest ? "yes — bound only below the root" : "no"}
                     </DetailRow>
                     <DetailRow label="Status">
                       <Status value={m().status} />

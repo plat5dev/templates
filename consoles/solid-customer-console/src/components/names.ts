@@ -1,9 +1,9 @@
-import type { BindingPrincipal } from "../api/types"
+import type { BindingSubjectType } from "../api/types"
 
 /** A member's or group's display name. */
-export function memberName(m: { name: string | null; principal: BindingPrincipal }): string {
+export function memberName(m: { name: string | null; type: BindingSubjectType }): string {
   if (m.name) return m.name
-  if (m.principal === "service_account") return "Service account"
-  if (m.principal === "group") return "Unnamed group"
-  return "Unnamed person"
+  if (m.type === "service_account") return "Service account"
+  if (m.type === "group") return "Unnamed group"
+  return "Unnamed user"
 }

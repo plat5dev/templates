@@ -21,7 +21,7 @@ export function RoleSelect(props: {
   ariaLabel?: string
   placeholder?: string
 }) {
-  const items = () => props.roles.map((r) => ({ value: r.slug, label: r.display_name || r.slug }))
+  const items = () => props.roles.map((r) => ({ value: r.id, label: r.display_name || r.id }))
 
   return (
     <Select
@@ -38,10 +38,10 @@ export function RoleSelect(props: {
       <SelectContent>
         <For each={props.roles}>
           {(r) => (
-            <SelectItem value={r.slug}>
+            <SelectItem value={r.id}>
               <div class="min-w-0">
                 <div class="font-medium text-text">
-                  {r.display_name || r.slug}
+                  {r.display_name || r.id}
                   {r.source === "custom" ? " (custom)" : ""}
                 </div>
                 <div class="truncate font-mono text-[0.6875rem] text-muted">{summary(r)}</div>

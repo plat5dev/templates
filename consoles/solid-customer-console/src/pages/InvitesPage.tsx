@@ -77,14 +77,14 @@ export function InvitesPage() {
     }),
     () => !invitesQuery.isPending,
   )
-  const creatable = () => can.create && can.roles
+  const creatable = () => can.create
 
   const rolesQuery = useQuery(() => ({
     ...queries.roles(view().path),
-    enabled: creatable(),
+    enabled: can.create && can.roles,
   }))
   const roles = createMemo(() => (rolesQuery.isSuccess ? rolesQuery.data.roles : []))
-  const externalAuthorizer = () => rolesQuery.isSuccess && roles().length === 0
+  const externalAuthorizer = () => !can.roles || (rolesQuery.isSuccess && roles().length === 0)
 
   const childrenQuery = useQuery(() => ({
     ...queries.children(view().path, childMeta()?.collection ?? "projects", false),
@@ -108,7 +108,7 @@ export function InvitesPage() {
             .map(([node_id, r]) => ({ node_id, role: r }))
       const uses = maxUses() === "unlimited" ? null : Number(maxUses())
       return api.createInvite(view().path, {
-        ...(externalAuthorizer() ? {} : { role: role() }),
+        ...(externalAuthorizer() || !role() ? {} : { role: role() }),
         max_uses: uses,
         expires_in: expiresIn(),
         ...(granted.length > 0 ? { grants: granted } : {}),
@@ -142,9 +142,11 @@ export function InvitesPage() {
     onError: (err) => setError(err),
   }))
 
+  const hasGrant = () => Object.values(grants()).some(Boolean)
+
   function onCreate(e: SubmitEvent) {
     e.preventDefault()
-    if (!externalAuthorizer() && !role()) return
+    if (!externalAuthorizer() && !role() && !hasGrant()) return
     setError(null)
     void createMutation.mutate()
   }
@@ -210,11 +212,7 @@ export function InvitesPage() {
             <div class="rounded-xl border border-rule bg-surface">
               <EmptyState
                 title="No invites yet"
-                description={
-                  root()
-                    ? `Create an invite link to bring people into ${view().name}.`
-                    : `Create an invite link to grant access to ${view().name} (people outside the org join as guests).`
-                }
+                description={`Create an invite link to bring people into ${view().name}.`}
                 action={
                   <Show when={creatable()}>
                     <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
@@ -293,9 +291,7 @@ export function InvitesPage() {
             <DialogHeader>
               <DialogTitle>New invite link</DialogTitle>
               <DialogDescription>
-                {root()
-                  ? `Whoever redeems this link joins ${view().name}.`
-                  : `Whoever redeems this link gets a role on ${view().name}. People outside the org join as guests.`}
+                Whoever redeems this link joins {view().name}.
               </DialogDescription>
             </DialogHeader>
             <DialogBody>
@@ -306,6 +302,8 @@ export function InvitesPage() {
                   <FieldLabel>Role</FieldLabel>
                   <RoleSelect
                     roles={roles()}
+                    allowEmpty
+                    emptyLabel="No root role (project grants only)"
                     value={role()}
                     onChange={setRole}
                   />
@@ -377,7 +375,7 @@ export function InvitesPage() {
             </DialogBody>
             <DialogFooter>
               <DialogClose>Cancel</DialogClose>
-              <Button type="submit" variant="primary" disabled={createMutation.isPending || (!externalAuthorizer() && !role())}>
+              <Button type="submit" variant="primary" disabled={createMutation.isPending || (!externalAuthorizer() && !role() && !hasGrant())}>
                 {createMutation.isPending ? "Creating…" : "Create invite link"}
               </Button>
             </DialogFooter>

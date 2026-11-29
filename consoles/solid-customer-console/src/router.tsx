@@ -206,12 +206,6 @@ const projectServiceAccountsRoute = createRoute({
   component: ServiceAccountsPage,
 })
 
-const projectInvitesRoute = createRoute({
-  getParentRoute: () => projectRoute,
-  path: "/invites",
-  component: InvitesPage,
-})
-
 const projectAuditRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: "/audit-events",
@@ -246,7 +240,6 @@ const routeTree = rootRoute.addChildren([
       projectTasksRoute,
       projectBindingsRoute,
       projectServiceAccountsRoute,
-      projectInvitesRoute,
       projectAuditRoute,
       projectSettingsRoute,
     ]),

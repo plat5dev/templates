@@ -1,5 +1,5 @@
 // The two audit logs this console reads through the operator gateway.
-import type { Principal } from "./identity"
+import type { MemberType } from "./identity"
 
 /** Plat5's audit log: a node's (`GET /services/audit/nodes/{node_id}/audit-events`) or a person's
  *  (`GET /services/audit/users/{user_id}/audit-events`). */
@@ -14,7 +14,6 @@ export type AuditEvent = {
     member_id: string | null
     /** Only in a person's own log. */
     user_id: string | null
-    principal: Principal
     auth_type: "jwt" | "apikey"
     /** null for a JWT. */
     key_id: string | null
@@ -44,7 +43,7 @@ export type OperatorAuditEvent = {
   occurred_at: string
   request_id: string
   actor: { issuer: string; operator_id: string; email: string | null; client_id: string | null }
-  acting_as: { member_id: string; principal: Principal } | null
+  acting_as: { member_id: string; type: MemberType } | null
   reason: string | null
   root_id: string | null
   nodes: { kind: string; id: string }[]

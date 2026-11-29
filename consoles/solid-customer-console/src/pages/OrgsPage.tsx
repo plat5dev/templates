@@ -28,7 +28,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "../components/ui/Tabs"
 import { useRouteChecks } from "../org/routeChecks"
 
 /**
- * Organizations you can see, guest nodes elsewhere, deleted orgs to restore,
+ * Organizations you can see, shared child nodes in orgs you can't open, deleted orgs to restore,
  * and a modal dialog for creating a new organization (also opened via `#create`).
  */
 export function OrgsPage() {
@@ -49,7 +49,7 @@ export function OrgsPage() {
   const orgs = createMemo(() => (orgsQuery.isSuccess ? orgsQuery.data : []))
   const deleted = createMemo(() => (deletedQuery.isSuccess ? deletedQuery.data : []))
 
-  const guestNodes = createMemo(() => {
+  const sharedNodes = createMemo(() => {
     if (!orgsQuery.isSuccess || !allNodesQuery.isSuccess) return []
     const orgIds = new Set(orgs().map((o) => o.id))
     const outside = allNodesQuery.data.filter((n) => !orgIds.has(n.root_id))
@@ -64,7 +64,7 @@ export function OrgsPage() {
         create: { method: "POST", path: "/orgs" },
         restore: firstDeleted ? { method: "POST", path: `${nodePath(firstDeleted)}/restore` } : null,
         ...Object.fromEntries(
-          [...orgs(), ...guestNodes()].map((n) => [
+          [...orgs(), ...sharedNodes()].map((n) => [
             `open:${n.id}`,
             { method: "GET", path: nodeHome(n) } as const,
           ]),
@@ -155,10 +155,10 @@ export function OrgsPage() {
               <Badge variant="muted">{orgs().length}</Badge>
             </Show>
           </TabsTab>
-          <Show when={guestNodes().length > 0}>
+          <Show when={sharedNodes().length > 0}>
             <TabsTab value="elsewhere">
               Shared with me
-              <Badge variant="accent">{guestNodes().length}</Badge>
+              <Badge variant="accent">{sharedNodes().length}</Badge>
             </TabsTab>
           </Show>
           <Show when={deleted().length > 0}>
@@ -235,10 +235,10 @@ export function OrgsPage() {
         <TabsPanel value="elsewhere">
           <div class="space-y-3">
             <p class="text-sm text-text-2">
-              Projects you can reach in organizations you can&apos;t open, as a guest.
+              Projects you can reach in organizations you can&apos;t open directly.
             </p>
             <div class="divide-y divide-rule rounded-xl border border-rule bg-surface">
-              <For each={guestNodes()}>
+              <For each={sharedNodes()}>
                 {(n) => (
                   <div class="flex items-center justify-between gap-4 px-4 py-3">
                     <div class="min-w-0">
@@ -249,7 +249,7 @@ export function OrgsPage() {
                         {n.kind} in {n.ancestors.map((a) => a.display_name).join(" / ")}
                       </div>
                     </div>
-                    <Badge variant="accent">Guest</Badge>
+                    <Badge variant="accent">Shared</Badge>
                   </div>
                 )}
               </For>

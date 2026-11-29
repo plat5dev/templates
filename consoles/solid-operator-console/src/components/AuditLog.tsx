@@ -343,7 +343,6 @@ export function AuditLog(props: { base: string; rootId?: string }) {
                             </Link>
                           </Show>
                           <div class="mt-0.5 text-[0.71875rem] text-muted">
-                            {event.actor.principal === "service_account" ? "service account" : "person"} ·{" "}
                             {event.actor.auth_type}
                           </div>
                         </td>
@@ -444,7 +443,7 @@ export function AuditLog(props: { base: string; rootId?: string }) {
                               </Link>
                             </Show>
                             <div class="text-muted">
-                              {ev().actor.principal} · {ev().actor.auth_type}
+                              {ev().actor.auth_type}
                               {ev().actor.key_id ? ` · key ${ev().actor.key_id}` : ""}
                             </div>
                           </div>

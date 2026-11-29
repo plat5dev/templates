@@ -1,9 +1,7 @@
 // Plat5 identity, as routed by the operator gateway: its own paths, by id.
 // Shapes: plat5 docs/reference/api/identity.md#shapes. Ids are lowercase ULIDs.
 
-export type Principal = "person" | "service_account"
-
-export type BindingPrincipal = Principal | "group"
+export type MemberType = "user" | "service_account"
 
 export type NodeStatus = "active" | "deleted" | "purged"
 
@@ -25,14 +23,17 @@ export type Node = {
   slug: string | null
   display_name: string
   status: NodeStatus
-  /** Opaque rate-limit tier name on a root, or `null`. */
-  rate_limit_tier: string | null
   deleted_at: string | null
   /** When a deleted node is purged; it can be restored until then. */
   purge_after: string | null
   created_at: string
   updated_at: string
   ancestors: Ancestor[]
+}
+
+/** Opaque rate-limit tier sub-resource on a root (`GET`/`PATCH /nodes/{root_id}/rate-limit-tier`). */
+export type RateLimitTier = {
+  rate_limit_tier: string | null
 }
 
 /** Whether the console offers writes to this node and what hangs off it: its name,
@@ -51,9 +52,6 @@ export type Binding = {
   node_id: string
   role: string
   inherited: boolean
-  guest: boolean
-  principal: BindingPrincipal
-  name: string | null
   expires_at: string | null
   created_at: string
   updated_at: string
@@ -68,13 +66,12 @@ export type Membership = {
   permissions?: string[]
 }
 
-/** A principal's presence in one tree. `name` is null for a person who hasn't signed in. */
+/** A user's or service account's presence in one tree. `name` is null for a user who hasn't signed in. */
 export type Member = {
   id: string
-  principal: Principal
+  type: MemberType
   name: string | null
   status: "active" | "suspended" | "removed"
-  guest: boolean
 }
 
 /** A flat collection of active members within one tree (`GET /nodes/{root_id}/groups`). */
@@ -103,8 +100,7 @@ export type User = {
 
 /** A role bindable at a node (predefined system role or root custom role), with resolved permissions. */
 export type Role = {
-  id?: string
-  slug: string
+  id: string
   display_name?: string
   description?: string
   source?: "system" | "custom"
@@ -147,8 +143,8 @@ export type InviteStatus = "active" | "redeemed" | "revoked" | "expired"
 
 export type Invite = {
   id: string
-  node_id: string
-  role: string
+  root_id: string
+  role: string | null
   grants: Grant[]
   /** null: unlimited. */
   max_uses: number | null

@@ -37,6 +37,7 @@ import { confirm, toast } from "../components/ui/overlays"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "../components/ui/Tabs"
 import { useNodeView, useNodeViews, useRootView } from "../org/nodeView"
 import { useRouteChecks } from "../org/routeChecks"
+import { useMembers } from "../org/useMembers"
 
 /**
  * Who has access here: Direct roles given on this node (editable) and Inherited roles
@@ -63,6 +64,20 @@ export function BindingsPage() {
   const direct = createMemo(() => bindings().filter((b) => !b.inherited))
   const inherited = createMemo(() => bindings().filter((b) => b.inherited))
   const firstOwn = () => direct()[0]
+
+  const bindingMembers = useMembers(
+    () => root().path,
+    () => bindings().map((b) => b.member_id),
+  )
+
+  function bindingLabel(b: Binding): string {
+    if (b.group_id !== null) return b.group_id
+    if (b.member_id !== null) {
+      const m = bindingMembers().get(b.member_id)
+      return m ? memberName(m) : b.member_id
+    }
+    return ""
+  }
 
   const can = useRouteChecks<
     "add" | "change" | "remove" | "roles" | "members" | "serviceAccounts" | "invites" | `above:${number}`
@@ -101,7 +116,7 @@ export function BindingsPage() {
       .map((m) => ({
         value: m.id,
         label: `${memberName(m)}${m.id === view().membership.member_id ? " (you)" : ""}`,
-        principal: m.principal,
+        type: m.type,
       }))
   })
 
@@ -155,10 +170,10 @@ export function BindingsPage() {
   }
 
   async function onRemove(b: Binding) {
-    const who = b.member_id === view().membership.member_id ? "your" : `${memberName(b)}'s`
+    const who = b.member_id === view().membership.member_id ? "your" : `${bindingLabel(b)}'s`
     const yes = await confirm({
       title: `Remove ${who} ${b.role} role?`,
-      description: `A person left with no role anywhere in ${root().name} leaves the organization.`,
+      description: `They keep their membership in ${root().name} but lose this role's permissions.`,
       confirmLabel: "Remove role",
       danger: true,
     })
@@ -206,27 +221,26 @@ export function BindingsPage() {
             <tbody class="divide-y divide-rule">
               <For each={tableProps.list}>
                 {(b) => {
-                  const bot = b.principal === "service_account"
-                  const grp = b.principal === "group"
+                  const grp = b.group_id !== null
+                  const resolved = () => (b.member_id !== null ? bindingMembers().get(b.member_id) : undefined)
+                  const bot = () => resolved()?.type === "service_account"
+                  const label = () => bindingLabel(b)
                   const mine = b.member_id !== null && b.member_id === view().membership.member_id
                   const subjectId = b.member_id ?? b.group_id ?? ""
                   return (
                     <tr>
                       <td class="px-4 py-3">
                         <div class="flex items-center gap-3">
-                          <Avatar text={bot ? "SA" : grp ? "GR" : initials(memberName(b))} square={bot || grp} />
+                          <Avatar text={bot() ? "SA" : grp ? "GR" : initials(label())} square={bot() || grp} />
                           <div class="min-w-0">
                             <div class="flex flex-wrap items-center gap-2 font-medium text-text">
-                              <span class="truncate">{memberName(b)}</span>
+                              <span class="truncate">{label()}</span>
                               <Show when={mine}>
                                 <Badge variant="muted">you</Badge>
                               </Show>
-                              <Show when={b.guest}>
-                                <Badge variant="accent">Guest</Badge>
-                              </Show>
                             </div>
                             <div class="truncate font-mono text-xs text-muted">
-                              {bot ? "service account · " : grp ? "group · " : ""}
+                              {bot() ? "service account · " : grp ? "group · " : ""}
                               {subjectId}
                             </div>
                           </div>
@@ -240,7 +254,7 @@ export function BindingsPage() {
                           <RoleSelect
                             size="sm"
                             roles={roles()}
-                            ariaLabel={`Role of ${memberName(b)}`}
+                            ariaLabel={`Role of ${label()}`}
                             value={b.role}
                             disabled={busyId() === b.id}
                             onChange={(next) => {

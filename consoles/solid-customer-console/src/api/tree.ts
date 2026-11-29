@@ -45,7 +45,7 @@ export const KINDS: Record<KindName, Kind> = {
     label: "Project",
     plural: "Projects",
     serviceAccounts: true,
-    invites: true,
+    invites: false,
     bindings: true,
   },
 }

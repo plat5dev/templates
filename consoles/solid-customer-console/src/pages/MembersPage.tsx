@@ -29,7 +29,7 @@ import { config } from "../config"
 import { useNodeView } from "../org/nodeView"
 import { useRouteChecks } from "../org/routeChecks"
 
-/** Everyone who can reach the org: people, guests, and service accounts. */
+/** Everyone who belongs to the org: users and service accounts. */
 export function MembersPage() {
   const org = useNodeView()
   const queryClient = useQueryClient()
@@ -44,7 +44,7 @@ export function MembersPage() {
   const members = createMemo(() => (membersQuery.isSuccess ? membersQuery.data : []))
 
   const other = () =>
-    members().find((m) => m.principal === "person" && m.id !== org().membership.member_id)
+    members().find((m) => m.type === "user" && m.id !== org().membership.member_id)
 
   const can = useRouteChecks(
     () => ({
@@ -64,7 +64,7 @@ export function MembersPage() {
     enabled: can.add && can.roles,
   }))
   const roles = createMemo(() => (rolesQuery.isSuccess ? rolesQuery.data.roles : []))
-  const externalAuthorizer = () => rolesQuery.isSuccess && roles().length === 0
+  const externalAuthorizer = () => !can.roles || (rolesQuery.isSuccess && roles().length === 0)
 
   const addMutation = useMutation(() => ({
     mutationFn: (vars: { subject: string; role?: string }) =>
@@ -181,7 +181,7 @@ export function MembersPage() {
                   <tbody class="divide-y divide-rule">
                     <For each={filtered()}>
                       {(m) => {
-                        const bot = m.principal === "service_account"
+                        const bot = m.type === "service_account"
                         const me = m.id === org().membership.member_id
                         return (
                           <tr>
@@ -200,14 +200,9 @@ export function MembersPage() {
                               </div>
                             </td>
                             <td class="px-4 py-3 whitespace-nowrap">
-                              <Switch fallback={<Badge>Member</Badge>}>
-                                <Match when={bot}>
-                                  <Badge variant="muted">Service account</Badge>
-                                </Match>
-                                <Match when={m.guest}>
-                                  <Badge variant="accent">Guest</Badge>
-                                </Match>
-                              </Switch>
+                              <Show when={bot} fallback={<Badge>User</Badge>}>
+                                <Badge variant="muted">Service account</Badge>
+                              </Show>
                             </td>
                             <td class="px-4 py-3 text-right whitespace-nowrap">
                               <Switch>
@@ -254,7 +249,7 @@ export function MembersPage() {
             <TextLink allowed={can.access} to={`${org().path}/bindings`}>
               Access
             </TextLink>
-            . A guest holds roles only below the organization, on projects. To invite people by link, use{" "}
+            . To invite people by link, use{" "}
             <TextLink allowed={can.invites} to={`${org().path}/invites`}>
               Invites
             </TextLink>

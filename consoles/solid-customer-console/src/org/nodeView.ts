@@ -8,7 +8,7 @@ export type NodeView = {
   slug: string
   /** The gateway path, which is also this app's: `/orgs/acme/projects/web`. */
   path: string
-  /** Null when the node's route check doesn't allow reading it, like a guest's org. */
+  /** Null when the node's route check doesn't allow reading it (e.g. a member with access only on a child project). */
   node: Node | null
   /** Who the caller is here: their member id, roles and permissions. */
   membership: Membership

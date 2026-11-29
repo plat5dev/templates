@@ -66,8 +66,8 @@ export function LearnPage() {
       <Section title="Who has access">
         <p>
           A <strong>binding</strong> gives a member a role on one node. <strong>Access</strong> shows direct and
-          inherited bindings. <strong>Members</strong> lists everyone in the organization, including{" "}
-          <strong>guests</strong> (people with roles only on projects) and <strong>service accounts</strong>.
+          inherited bindings. <strong>Members</strong> lists everyone in the organization — both{" "}
+          <strong>users</strong> and <strong>service accounts</strong>.
         </p>
         <p>
           <strong>Invites</strong> are links to <code>/login?invite=</code>. The token stays in the browser during

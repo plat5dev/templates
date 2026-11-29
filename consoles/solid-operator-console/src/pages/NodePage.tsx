@@ -10,9 +10,11 @@ import {
   type Member,
   type Node,
   type NodeStatus,
+  type RateLimitTier,
 } from "../api/identity"
 import { childKinds, plural } from "../api/kinds"
 import { queries, queryKeys } from "../api/queries"
+import { useMemberNames } from "../api/useMemberNames"
 import { APP_NODE_TABS } from "../appTabs"
 import { ActAsBanner, ActAsPicker } from "../components/ActAs"
 import { AuditLog } from "../components/AuditLog"
@@ -129,7 +131,7 @@ export function NodePage(props: { tab?: NodeTab }) {
             ["bindings", "Bindings"],
             ...(isRoot() ? ([["members", "Members"]] as [string, string][]) : []),
             ["service-accounts", "Service accounts"],
-            ["invites", "Invites"],
+            ...(isRoot() ? ([["invites", "Invites"]] as [string, string][]) : []),
             ["roles", "Roles"],
             ["audit-events", "Audit log"],
           ])
@@ -215,7 +217,14 @@ function NodeHeader(props: {
   onChanged: (n: Node) => void
   onReload: () => void
 }) {
+  const queryClient = useQueryClient()
   const base = () => path`/services/identity/nodes/${props.node.id}`
+  const isRoot = () => props.node.parent_id === null
+  const tierQuery = useQuery(() => ({
+    ...queries.rateLimitTier(props.node.id),
+    enabled: isRoot(),
+  }))
+  const currentTier = () => (tierQuery.isSuccess ? tierQuery.data.rate_limit_tier : null)
   const [error, setError] = createSignal<unknown>(null)
   const [graceExpired, setGraceExpired] = createSignal(false)
 
@@ -292,9 +301,9 @@ function NodeHeader(props: {
 
   const tierMutation = useMutation(() => ({
     mutationFn: (tier: string | null) =>
-      api<Node>("PATCH", base() + "/rate-limit-tier", { rate_limit_tier: tier }),
+      api<RateLimitTier>("PATCH", base() + "/rate-limit-tier", { rate_limit_tier: tier }),
     onSuccess: (updated) => {
-      props.onChanged(updated)
+      queryClient.setQueryData(queryKeys.rateLimitTier(props.node.id), updated)
       setTierOpen(false)
       setError(null)
       toast.success(updated.rate_limit_tier ? `Rate limit tier set to "${updated.rate_limit_tier}"` : "Rate limit tier cleared")
@@ -439,7 +448,7 @@ function NodeHeader(props: {
             <div class="flex items-center gap-2">
               <dt class="text-muted">Rate limit tier</dt>
               <dd class="inline-flex items-center gap-1.5 text-text-2">
-                <Show when={props.node.rate_limit_tier} fallback={<span class="text-muted">default</span>}>
+                <Show when={currentTier()} fallback={<span class="text-muted">default</span>}>
                   {(tier) => <code class="text-xs text-text">{tier()}</code>}
                 </Show>
                 <Show when={canSetTier()}>
@@ -447,7 +456,7 @@ function NodeHeader(props: {
                     type="button"
                     onClick={() => {
                       setError(null)
-                      setDraftTier(props.node.rate_limit_tier ?? "")
+                      setDraftTier(currentTier() ?? "")
                       setTierOpen(true)
                     }}
                     class="text-accent-text hover:underline underline-offset-2 cursor-pointer"
@@ -549,7 +558,7 @@ function NodeHeader(props: {
               <Button
                 type="submit"
                 variant="primary"
-                disabled={tierMutation.isPending || (draftTier().trim() || null) === props.node.rate_limit_tier}
+                disabled={tierMutation.isPending || (draftTier().trim() || null) === currentTier()}
               >
                 {tierMutation.isPending ? "Saving…" : "Save"}
               </Button>
@@ -801,13 +810,13 @@ function MemberCell(props: {
   rootId: string
   id: string
   name: string | null
-  principal: Member["principal"]
+  type: Member["type"]
   children?: JSX.Element
 }) {
-  const isPerson = () => props.principal === "person"
+  const isUser = () => props.type === "user"
   return (
     <div class="flex items-center gap-3">
-      <Avatar text={isPerson() ? initials(props.name ?? "?") : "SA"} square={!isPerson()} />
+      <Avatar text={isUser() ? initials(props.name ?? "?") : "SA"} square={!isUser()} />
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-1.5">
           <Link
@@ -841,14 +850,19 @@ function BindingsTab(props: { node: Node; onPurged: () => void }) {
   const items = createMemo(() => (listQuery.isSuccess ? listQuery.data.pages.flatMap((p) => p.items) : []))
   const roles = createMemo(() => (rolesQuery.isSuccess ? rolesQuery.data.roles : []))
   const ancestorNames = createMemo(() => new Map(props.node.ancestors.map((a) => [a.id, a.display_name])))
+  const bindingNames = useMemberNames(() =>
+    items()
+      .filter((b): b is Binding & { member_id: string } => b.member_id !== null)
+      .map((b) => ({ rootId: props.node.root_id, memberId: b.member_id })),
+  )
 
   const memberItems = createMemo(() =>
     (membersQuery.isSuccess ? membersQuery.data : [])
       .filter((m) => m.status === "active")
       .map((m) => ({
         value: m.id,
-        label: `${m.name ?? m.id}${m.principal === "service_account" ? " (service account)" : ""}`,
-        keywords: [m.id, m.principal],
+        label: `${m.name ?? m.id}${m.type === "service_account" ? " (service account)" : ""}`,
+        keywords: [m.id, m.type],
         member: m,
       })),
   )
@@ -906,7 +920,8 @@ function BindingsTab(props: { node: Node; onPurged: () => void }) {
   }
 
   function bindingSubjectLabel(b: Binding): string {
-    return b.name ?? b.member_id ?? b.group_id ?? b.id
+    if (b.member_id !== null) return bindingNames().get(b.member_id)?.name ?? b.member_id
+    return b.group_id ?? b.id
   }
 
   async function onRemove(b: Binding) {
@@ -976,23 +991,24 @@ function BindingsTab(props: { node: Node; onPurged: () => void }) {
                       <td class="px-4 py-3">
                         <Switch>
                           <Match when={b.member_id !== null}>
-                            <MemberCell
-                              rootId={props.node.root_id}
-                              id={b.member_id!}
-                              name={b.name}
-                              principal={b.principal === "service_account" ? "service_account" : "person"}
-                            >
-                              <Show when={b.guest}>
-                                <Badge variant="accent">guest</Badge>
-                              </Show>
-                            </MemberCell>
+                            {(() => {
+                              const resolved = () => bindingNames().get(b.member_id!)
+                              return (
+                                <MemberCell
+                                  rootId={props.node.root_id}
+                                  id={b.member_id!}
+                                  name={resolved()?.name ?? null}
+                                  type={resolved()?.serviceAccount ? "service_account" : "user"}
+                                />
+                              )
+                            })()}
                           </Match>
                           <Match when={b.group_id !== null}>
                             <div class="flex items-center gap-3">
                               <Avatar text="GR" square />
                               <div class="min-w-0">
                                 <div class="flex flex-wrap items-center gap-1.5">
-                                  <span class="font-medium text-text">{b.name ?? "Group"}</span>
+                                  <span class="font-medium text-text">Group</span>
                                   <Badge variant="muted">group</Badge>
                                 </div>
                                 <div class="truncate font-mono text-[0.6875rem] text-muted">{b.group_id}</div>
@@ -1008,7 +1024,7 @@ function BindingsTab(props: { node: Node; onPurged: () => void }) {
                         >
                           <RoleSelect
                             size="sm"
-                            roles={roles().length ? roles() : [{ slug: b.role, permissions: [] }]}
+                            roles={roles().length ? roles() : [{ id: b.role, permissions: [] }]}
                             value={b.role}
                             disabled={changeMutation.isPending}
                             onChange={(nextRole) => {
@@ -1137,7 +1153,9 @@ function MembersTab(props: { node: Node; onPurged: () => void }) {
 
   const items = createMemo(() => (listQuery.isSuccess ? listQuery.data.pages.flatMap((p) => p.items) : []))
   const roles = createMemo(() => (rolesQuery.isSuccess ? rolesQuery.data.roles : []))
-  const externalAuthorizer = () => rolesQuery.isSuccess && roles().length === 0
+  const externalAuthorizer = () =>
+    (rolesQuery.isError && hasCode(rolesQuery.error, "NOT_FOUND")) ||
+    (rolesQuery.isSuccess && roles().length === 0)
 
   const [addOpen, setAddOpen] = createSignal(false)
   const [issuer, setIssuer] = createSignal("")
@@ -1183,7 +1201,7 @@ function MembersTab(props: { node: Node; onPurged: () => void }) {
     <div class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-xs text-muted">
-          Everyone who belongs to this tree (people, guests, and service accounts).
+          Everyone who belongs to this tree (users and service accounts).
         </p>
         <Show when={canWrite()}>
           <Button
@@ -1217,7 +1235,7 @@ function MembersTab(props: { node: Node; onPurged: () => void }) {
               <thead>
                 <tr class="border-b border-rule text-left font-mono text-[0.71875rem] font-medium text-muted">
                   <th class="px-4 py-2.5 font-medium">member</th>
-                  <th class="px-4 py-2.5 font-medium">principal</th>
+                  <th class="px-4 py-2.5 font-medium">type</th>
                   <th class="px-4 py-2.5 font-medium">status</th>
                 </tr>
               </thead>
@@ -1226,14 +1244,10 @@ function MembersTab(props: { node: Node; onPurged: () => void }) {
                   {(m) => (
                     <tr class="transition-colors hover:bg-surface-2/50">
                       <td class="px-4 py-3">
-                        <MemberCell rootId={props.node.id} id={m.id} name={m.name} principal={m.principal}>
-                          <Show when={m.guest}>
-                            <Badge variant="accent">guest</Badge>
-                          </Show>
-                        </MemberCell>
+                        <MemberCell rootId={props.node.id} id={m.id} name={m.name} type={m.type} />
                       </td>
                       <td class="px-4 py-3 text-xs text-text-2 whitespace-nowrap">
-                        {m.principal === "person" ? "person" : "service account"}
+                        {m.type === "user" ? "user" : "service account"}
                       </td>
                       <td class="px-4 py-3 whitespace-nowrap">
                         <Status value={m.status} />
@@ -1455,7 +1469,7 @@ function InvitesTab(props: { node: Node; onPurged: () => void }) {
                         <code class="text-xs text-text">{inv.token_prefix}…</code>
                       </td>
                       <td class="px-4 py-3 text-xs">
-                        <span class="font-medium text-text">{inv.role}</span>
+                        <span class="font-medium text-text">{inv.role ?? "—"}</span>
                         <Show when={inv.grants.length > 0}>
                           <div class="mt-0.5 text-muted">
                             {inv.grants.length} grant{inv.grants.length === 1 ? "" : "s"} below
@@ -1529,20 +1543,20 @@ function RolesTab(props: { node: Node }) {
                     <td class="px-4 py-3 align-top whitespace-nowrap">
                       <div class="flex items-center gap-2">
                         <Show
-                          when={r.display_name && r.display_name !== r.slug}
-                          fallback={<code class="text-xs font-medium text-text">{r.slug}</code>}
+                          when={r.display_name && r.display_name !== r.id}
+                          fallback={<code class="text-xs font-medium text-text">{r.id}</code>}
                         >
                           <span class="font-medium text-text">{r.display_name}</span>
                         </Show>
                         <Show when={r.source === "custom"}>
                           <Badge variant="muted">custom</Badge>
                         </Show>
-                        <Show when={r.slug === rolesQuery.data!.creator_role}>
+                        <Show when={r.id === rolesQuery.data!.creator_role}>
                           <Badge variant="accent">creator role</Badge>
                         </Show>
                       </div>
-                      <Show when={r.display_name && r.display_name !== r.slug}>
-                        <div class="mt-0.5 font-mono text-[0.6875rem] text-muted">{r.slug}</div>
+                      <Show when={r.display_name && r.display_name !== r.id}>
+                        <div class="mt-0.5 font-mono text-[0.6875rem] text-muted">{r.id}</div>
                       </Show>
                       <Show when={r.description}>
                         <div class="mt-0.5 max-w-xs text-xs text-muted whitespace-normal">{r.description}</div>

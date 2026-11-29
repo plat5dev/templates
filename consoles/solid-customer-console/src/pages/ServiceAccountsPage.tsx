@@ -62,14 +62,14 @@ export function ServiceAccountsPage() {
     }),
     () => !accountsQuery.isPending,
   )
-  const creatable = () => can.create && can.roles
+  const creatable = () => can.create
 
   const rolesQuery = useQuery(() => ({
     ...queries.roles(view().path),
-    enabled: creatable(),
+    enabled: can.create && can.roles,
   }))
   const roles = createMemo(() => (rolesQuery.isSuccess ? rolesQuery.data.roles : []))
-  const externalAuthorizer = () => rolesQuery.isSuccess && roles().length === 0
+  const externalAuthorizer = () => !can.roles || (rolesQuery.isSuccess && roles().length === 0)
 
   const createMutation = useMutation(() => ({
     mutationFn: (vars: { name: string; role?: string }) =>

@@ -9,6 +9,7 @@ import type {
   Membership,
   Node,
   NodeStatus,
+  RateLimitTier,
   RolesList,
   ServiceAccount,
   User,
@@ -46,6 +47,7 @@ export const queryKeys = {
   allRoots: () => ["roots"] as const,
 
   node: (nodeId: string) => ["node", nodeId] as const,
+  rateLimitTier: (rootId: string) => ["rate-limit-tier", rootId] as const,
   children: (nodeId: string, kind: string, status: NodeStatus, memberId?: string) =>
     ["children", nodeId, kind, status, memberId ?? ""] as const,
   allChildren: (nodeId: string) => ["children", nodeId] as const,
@@ -90,6 +92,12 @@ export const queries = {
       queryFn: () => api<Node>("GET", path`/services/identity/nodes/${nodeId}`),
     }),
 
+  rateLimitTier: (rootId: string) =>
+    queryOptions({
+      queryKey: queryKeys.rateLimitTier(rootId),
+      queryFn: () => api<RateLimitTier>("GET", path`/services/identity/nodes/${rootId}/rate-limit-tier`),
+    }),
+
   children: (nodeId: string, kind: string, status: NodeStatus, memberId?: string) => {
     const target = memberId
       ? path`/services/identity/nodes/${nodeId}/children/${kind}` + (status === "deleted" ? "?status=deleted" : "")
@@ -106,6 +114,7 @@ export const queries = {
     queryOptions({
       queryKey: queryKeys.roles(nodeId),
       queryFn: () => api<RolesList>("GET", path`/services/identity/nodes/${nodeId}/roles`),
+      retry: false,
     }),
 
   bindings: (nodeId: string) => {

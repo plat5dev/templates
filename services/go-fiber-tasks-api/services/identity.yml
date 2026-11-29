@@ -34,6 +34,9 @@ identity:
           upstream: /nodes/{organization.id}/memberships/{member.id}
           methods:
             GET: { permissions: any_member }
+        - path: /membership
+          upstream: /nodes/{organization.id}/members/{member.id}
+          methods:
             DELETE: { permissions: any_member }
         - path: /bindings
           methods:
@@ -60,6 +63,10 @@ identity:
           methods:
             PATCH: { permissions: organization:bindings:write }
             DELETE: { permissions: organization:bindings:write }
+        - path: /roles
+          methods:
+            GET: { permissions: any_member }
+            POST: { permissions: organization:bindings:write }
         - path: /invites
           methods:
             GET: { permissions: organization:bindings:write }
@@ -67,10 +74,6 @@ identity:
         - path: /invites/{invite_id}
           methods:
             DELETE: { permissions: organization:bindings:write }
-        - path: /roles
-          methods:
-            GET: { permissions: any_member }
-            POST: { permissions: organization:bindings:write }
         - path: /roles/{role_id}
           methods:
             GET: { permissions: any_member }
@@ -150,13 +153,6 @@ identity:
           methods:
             PATCH: { permissions: project:bindings:write }
             DELETE: { permissions: project:bindings:write }
-        - path: /invites
-          methods:
-            GET: { permissions: guests:write }
-            POST: { permissions: guests:write }
-        - path: /invites/{invite_id}
-          methods:
-            DELETE: { permissions: guests:write }
         - path: /roles
           methods:
             GET: { permissions: any_member }

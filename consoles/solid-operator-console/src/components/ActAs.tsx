@@ -16,7 +16,7 @@ import {
 
 function memberLabel(m: Member): string {
   const base = m.name ?? m.id
-  return m.principal === "service_account" ? `${base} (service account)` : base
+  return m.type === "service_account" ? `${base} (service account)` : base
 }
 
 /**
@@ -75,7 +75,7 @@ export function ActAsPicker(props: { node: Node; memberId?: string; at: string }
       .map((m) => ({
         value: m.id,
         label: memberLabel(m),
-        keywords: [m.id, m.principal],
+        keywords: [m.id, m.type],
         member: m,
       })),
   )

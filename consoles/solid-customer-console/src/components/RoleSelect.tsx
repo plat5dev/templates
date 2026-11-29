@@ -24,7 +24,7 @@ export function RoleSelect(props: {
   emptyLabel?: string
 }) {
   const items = () => {
-    const base = props.roles.map((r) => ({ value: r.slug, label: r.display_name || r.slug }))
+    const base = props.roles.map((r) => ({ value: r.id, label: r.display_name || r.id }))
     return props.allowEmpty ? [{ value: "", label: props.emptyLabel ?? "No role" }, ...base] : base
   }
 
@@ -48,9 +48,9 @@ export function RoleSelect(props: {
         </Show>
         <For each={props.roles}>
           {(r) => (
-            <SelectItem value={r.slug}>
+            <SelectItem value={r.id}>
               <div class="min-w-0">
-                <div class="font-medium text-text">{r.display_name || r.slug}</div>
+                <div class="font-medium text-text">{r.display_name || r.id}</div>
                 <div class="truncate font-mono text-[0.6875rem] text-muted">{summary(r)}</div>
               </div>
             </SelectItem>

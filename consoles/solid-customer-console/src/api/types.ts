@@ -11,9 +11,9 @@ export type ApiErrorBody = {
   }
 }
 
-export type Principal = "person" | "service_account"
+export type MemberType = "user" | "service_account"
 
-export type BindingPrincipal = Principal | "group"
+export type BindingSubjectType = MemberType | "group"
 
 /** The signed-in person (`GET /user`). The name is seeded from the IdP's name claim while empty and editable by the user. */
 export type User = {
@@ -46,7 +46,6 @@ export type Node = {
   slug: string
   display_name: string
   status: "active" | "deleted" | "purged"
-  rate_limit_tier?: string | null
   deleted_at: string | null
   /** When a deleted node is purged; it can be restored until then. */
   purge_after: string | null
@@ -63,9 +62,6 @@ export type Binding = {
   node_id: string
   role: string
   inherited: boolean
-  guest: boolean
-  principal: BindingPrincipal
-  name: string | null
   expires_at: string | null
   created_at: string
   updated_at: string
@@ -82,16 +78,14 @@ export type Membership = {
 
 export type Member = {
   id: string
-  principal: Principal
+  type: MemberType
   name: string | null
   status: "active" | "suspended" | "removed"
-  guest: boolean
 }
 
 /** A role bindable at a node (predefined system role or root custom role), with its permissions resolved. */
 export type Role = {
-  id?: string
-  slug: string
+  id: string
   display_name?: string
   description?: string
   source?: "system" | "custom"
@@ -139,7 +133,7 @@ export type InviteStatus = "active" | "redeemed" | "revoked" | "expired"
 
 export type Invite = {
   id: string
-  node_id: string
+  root_id: string
   role: string | null
   grants: Grant[]
   /** null: unlimited. */
@@ -156,7 +150,7 @@ export type CreatedInvite = Invite & {
   token: string
 }
 
-/** `role` and `grants` are omitted in external `authorizer` mode. `grants` only on an invite to a root. `expires_in` is a duration: `8h`, `7d`. */
+/** `role` and `grants` are omitted in external `authorizer` mode. `expires_in` is a duration: `8h`, `7d`. */
 export type CreateInviteBody = {
   role?: string
   grants?: Grant[]
@@ -194,7 +188,6 @@ export type AuditEvent = {
   actor: {
     member_id: string | null
     user_id: string | null
-    principal: Principal
     auth_type: "jwt" | "apikey"
     key_id: string | null
   }
