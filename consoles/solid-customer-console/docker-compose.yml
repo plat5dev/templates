@@ -16,7 +16,7 @@ services:
       VITE_AUTH_ISSUER: ${PLAT5_AUTH_URL:-http://localhost:5401}
       VITE_AUTH_CLIENT_ID: ${PLAT5_AUTH_CLIENT_ID:-plat5}
       VITE_AUTH_AUDIENCE: ${PLAT5_AUTH_AUDIENCE:-}
-      VITE_AUTH_SUBJECT_CLAIM: ${PLAT5_AUTH_SUBJECT_CLAIM:-properties.user_id}
+      VITE_AUTH_SUBJECT_CLAIM: ${PLAT5_AUTH_SUBJECT_CLAIM:-sub}
     volumes:
       - .:/app
       - customer_console_node_modules:/app/node_modules

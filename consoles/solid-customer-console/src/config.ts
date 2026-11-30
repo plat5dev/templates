@@ -29,5 +29,5 @@ export const config = {
   authAudience: setting("authAudience", "VITE_AUTH_AUDIENCE", "") || undefined,
   authScopes: setting("authScopes", "VITE_AUTH_SCOPES", "openid profile email"),
   /** Same claim path as the gateway's AUTH_SUBJECT_CLAIM. */
-  authSubjectClaim: setting("authSubjectClaim", "VITE_AUTH_SUBJECT_CLAIM", "properties.user_id"),
+  authSubjectClaim: setting("authSubjectClaim", "VITE_AUTH_SUBJECT_CLAIM", "sub"),
 } as const

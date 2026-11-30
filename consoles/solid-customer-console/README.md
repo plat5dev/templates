@@ -57,7 +57,7 @@ The `Dockerfile` builds a static SPA served by nginx on `:8080` (`docker build -
 | `AUTH_CLIENT_ID` | `VITE_AUTH_CLIENT_ID` | `plat5` |
 | `AUTH_REDIRECT_URI` | `VITE_AUTH_REDIRECT_URI` | `{window.location.origin}/callback` |
 | `AUTH_AUDIENCE` | `VITE_AUTH_AUDIENCE` | (unset) |
-| `AUTH_SUBJECT_CLAIM` | `VITE_AUTH_SUBJECT_CLAIM` | `properties.user_id` |
+| `AUTH_SUBJECT_CLAIM` | `VITE_AUTH_SUBJECT_CLAIM` | `sub` |
 
 ## Quality checks
 
