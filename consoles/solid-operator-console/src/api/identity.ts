@@ -103,7 +103,7 @@ export type Role = {
   id: string
   display_name?: string
   description?: string
-  source?: "system" | "custom"
+  source?: "predefined" | "custom"
   bindable_at?: string[]
   permissions: string[]
 }

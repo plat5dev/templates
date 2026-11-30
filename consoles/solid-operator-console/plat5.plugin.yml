@@ -1,7 +1,7 @@
 schema: 1
 name: solid-operator-console
 type: operator-console
-description: Vite + Solid 2 + TanStack console for your operators (tree, people, tasks, audit)
+description: Vite + Solid 2 + TanStack console for your operators (tree, users, tasks, audit)
 cli: ">=0.18.0"
 
 requires:
@@ -11,7 +11,6 @@ target: operator-console
 exclude:
   - .github
   - AGENTS.md
-  - plat5.template.yml
 
 fragments:
   compose: docker-compose.yml

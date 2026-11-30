@@ -10,7 +10,6 @@ render:
 exclude:
   - .github
   - AGENTS.md
-  - plat5.template.yml
 
 fragments:
   compose: docker-compose.yml

@@ -7,13 +7,7 @@ cli: ">=0.18.0"
 
 requires:
   kinds: [organization, project]
-
-conflicts:
-  - id: topaz
-
-capabilities:
-  permission_separator: "_"
-  authz_style: rebac
+  authorizer: topaz
 
 target: "[[.ServiceName]]"
 render:
@@ -21,25 +15,11 @@ render:
   - services/api.yml
 exclude:
   - AGENTS.md
-  - plat5.template.yml
 
 fragments:
-  plat5:
-    roles: null
-    creator_role: null
-    custom_roles: null
-    authorizer:
-      url: http://topaz:9393
-      timeout: 2s
-      cache_ttl: 5s
-      negative_cache_ttl: 2s
-  local:
-    routes:
-      permission_separator: "_"
   services:
     - src: services/api.yml
       dest: "services/[[.ServiceName]].yml"
-  infra_compose: docker-compose.infra.yml
   compose: docker-compose.yml
 
 app:

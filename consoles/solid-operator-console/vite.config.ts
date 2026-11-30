@@ -7,7 +7,7 @@ import { defineConfig, loadEnv } from "vite"
 // at start. `vite dev` falls back to local `plat5 start` defaults in src/config.ts.
 const required = ["VITE_GATEWAY_URL", "VITE_AUTH_ISSUER", "VITE_AUTH_CLIENT_ID"]
 
-// :5412 is the operator console's local port (plat5.template.yml).
+// :5412 is the operator console's local port.
 // @ui-sdk/core must stay excluded from Vite dependency pre-bundling so @ui-sdk/solid
 // and app code share a single core instance in development.
 export default defineConfig(({ command, mode }) => {

@@ -2,7 +2,7 @@
 
 A starter customer console for Plat5 API projects. It talks to Plat5 through the **gateway** and signs in with **Plat5 Auth** (browser OAuth/PKCE): profile, personal API keys, organizations and projects, members, access bindings, invite links, service accounts and keys, audit logs, and tasks.
 
-The tasks API starters (`template-go-fiber-api`, `template-node-fastify-api`, `template-bun-effect-api`) all implement the same API (tasks inside a project, and `/user/profile`), so this console works with any of them out of the box (and can be adapted to any Plat5 API such as `template-go-topaz-api`). Fork it, rebrand it, and replace the starter domain pages with your own.
+The tasks API plugins (`go-fiber-tasks-api`, `node-fastify-tasks-api`, `bun-effect-tasks-api`) all implement the same API (tasks inside a project, and `/user/profile`), so this console works with any of them out of the box (and can be adapted to any Plat5 API such as `go-topaz-documents-api`). Fork it, rebrand it, and replace the starter domain pages with your own.
 
 Stack: **Vite 8 · Solid 2 · TanStack Router · TanStack Query · `@ui-sdk/solid` · Tailwind CSS v4 · TypeScript**
 
