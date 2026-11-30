@@ -84,7 +84,7 @@ export function RequestPage() {
     } catch (err) {
       setError(
         new Error(
-          `No response from ${config.gatewayUrl}. Is it running, and is this origin in its ALLOWED_ORIGINS?`,
+          `No response from ${config.gatewayUrl}. Is it running, and is this origin in its CORS_ALLOWED_ORIGINS?`,
         ),
       )
       console.error(err)

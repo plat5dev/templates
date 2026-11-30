@@ -98,7 +98,7 @@ export type User = {
   status: "active" | "suspended"
 }
 
-/** A role bindable at a node (predefined system role or root custom role), with resolved permissions. */
+/** A role bindable at a node (predefined config role or root custom role), with resolved permissions. */
 export type Role = {
   id: string
   display_name?: string

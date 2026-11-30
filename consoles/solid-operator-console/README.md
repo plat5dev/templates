@@ -31,7 +31,7 @@ Local `bun run dev` defaults to the `plat5 start` operator stack (`http://localh
 
 | Container env (`docker/config.sh`) | Build-time (`VITE_*`) | Dev default | Notes |
 |---|---|---|---|
-| `GATEWAY_URL` | `VITE_GATEWAY_URL` | `http://localhost:5410` | Required in prod. Gateway origin; `ALLOWED_ORIGINS` must include console origin |
+| `GATEWAY_URL` | `VITE_GATEWAY_URL` | `http://localhost:5410` | Required in prod. Gateway origin; `CORS_ALLOWED_ORIGINS` must include console origin |
 | `AUTH_ISSUER` | `VITE_AUTH_ISSUER` | `http://localhost:5411` | Required in prod. Must match gateway `AUTH_ISSUER` exactly |
 | `AUTH_CLIENT_ID` | `VITE_AUTH_CLIENT_ID` | `operator-console` | Required in prod. Public PKCE client; redirect URI `<origin>/callback` |
 | `AUTH_SCOPES` | `VITE_AUTH_SCOPES` | `openid email profile` | Optional |
@@ -78,7 +78,7 @@ docker run -p 5412:8080 \
 1. Connect the repository to Cloudflare Pages.
 2. Build command: `bun run build`. Output directory: `dist`.
 3. Set `VITE_GATEWAY_URL`, `VITE_AUTH_ISSUER`, `VITE_AUTH_CLIENT_ID` (plus optional `VITE_AUTH_SCOPES`, `VITE_AUTH_AUDIENCE`, and `BUN_VERSION`).
-4. Register `<origin>/callback` on the IdP client and add `<origin>` to the gateway's `ALLOWED_ORIGINS`.
+4. Register `<origin>/callback` on the IdP client and add `<origin>` to the gateway's `CORS_ALLOWED_ORIGINS`.
 
 `public/_headers` sends `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `X-Robots-Tag: noindex`.
 

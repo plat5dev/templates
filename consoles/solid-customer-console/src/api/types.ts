@@ -83,7 +83,7 @@ export type Member = {
   status: "active" | "suspended" | "removed"
 }
 
-/** A role bindable at a node (predefined system role or root custom role), with its permissions resolved. */
+/** A role bindable at a node (predefined config role or root custom role), with its permissions resolved. */
 export type Role = {
   id: string
   display_name?: string
