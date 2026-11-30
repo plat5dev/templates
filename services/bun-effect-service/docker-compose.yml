@@ -11,11 +11,6 @@ services:
       INTERNAL_PORT: 3001
       SERVICE_NAME: [[.ServiceName]]
       ROUTE_PREFIX: /[[.ServiceName]]
-      OTEL_SERVICE_NAME: [[.ServiceName]]
-      OTEL_RESOURCE_ATTRIBUTES: service.namespace=[[.ServiceName]],deployment.environment=docker
-      IDENTITY_INTERNAL_URL: http://identity:3001
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
-      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
     volumes:
       - ./src:/app/src
     healthcheck:

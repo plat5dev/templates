@@ -17,6 +17,7 @@
     "@tanstack/solid-router": "2.0.0-rc.11",
     "@ui-sdk/core": "0.1.0-beta.13",
     "@ui-sdk/solid": "0.1.0-beta.13",
+    "oauth4webapi": "^3.8.8",
     "solid-js": "^2.0.3"
   },
   "devDependencies": {

@@ -20,8 +20,5 @@ fragments:
     - src: services/service.yml
       dest: "services/[[.ServiceName]].yml"
   compose: docker-compose.yml
-
-app:
-  compose: docker-compose.yml
 next:
   - "cd [[.ServiceName]] && go mod tidy && go run ."

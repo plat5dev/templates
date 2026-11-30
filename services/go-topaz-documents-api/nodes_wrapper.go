@@ -220,7 +220,7 @@ func relayResponse(c fiber.Ctx, status int, headers http.Header, body []byte) er
 	} else {
 		c.Set("Content-Type", "application/json")
 	}
-	for _, h := range []string{auditDetailsHeader, auditCreatedHeader} {
+	for _, h := range []string{auditDetailsHeader, auditCreatedHeader, auditNodesHeader, auditMemberHeader} {
 		if v := headers.Get(h); v != "" {
 			c.Set(h, v)
 		}

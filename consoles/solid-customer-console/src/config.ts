@@ -7,6 +7,7 @@ type Settings = {
   authClientId?: string
   authRedirectUri?: string
   authAudience?: string
+  authScopes?: string
   authSubjectClaim?: string
 }
 
@@ -26,6 +27,7 @@ export const config = {
   authClientId: setting("authClientId", "VITE_AUTH_CLIENT_ID", "plat5"),
   authRedirectUri: setting("authRedirectUri", "VITE_AUTH_REDIRECT_URI", `${window.location.origin}/callback`),
   authAudience: setting("authAudience", "VITE_AUTH_AUDIENCE", "") || undefined,
+  authScopes: setting("authScopes", "VITE_AUTH_SCOPES", "openid profile email"),
   /** Same claim path as the gateway's AUTH_SUBJECT_CLAIM. */
   authSubjectClaim: setting("authSubjectClaim", "VITE_AUTH_SUBJECT_CLAIM", "properties.user_id"),
 } as const

@@ -24,6 +24,8 @@ const (
 
 	auditDetailsHeader = "X-Plat5-Audit-Details"
 	auditCreatedHeader = "X-Plat5-Audit-Created"
+	auditNodesHeader   = "X-Plat5-Audit-Nodes"
+	auditMemberHeader  = "X-Plat5-Audit-Member"
 	auditMaxBytes      = 4096
 )
 

@@ -225,7 +225,10 @@ func (h *documentHandler) create(c fiber.Ctx) error {
 	}
 
 	projectID := c.Params("project_id")
-	memberID := c.Get("X-Plat5-Member-Id")
+	memberID := strings.TrimSpace(c.Get("X-Plat5-Member-Id"))
+	if memberID == "" {
+		return errInvalidRequest()
+	}
 	now := timestamp(time.Now())
 	doc := Document{
 		ID:        newID(),
@@ -384,6 +387,8 @@ func (h *documentHandler) createShare(c fiber.Ctx) error {
 	memberID := ""
 	if req.MemberID == nil || strings.TrimSpace(*req.MemberID) == "" {
 		bad.add("member_id", "Member ID is required.")
+	} else if !isID(strings.TrimSpace(*req.MemberID)) {
+		bad.add("member_id", "Member ID must be a valid ULID.")
 	} else {
 		memberID = strings.TrimSpace(*req.MemberID)
 	}

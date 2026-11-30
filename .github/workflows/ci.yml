@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  go-services:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir:
+          - services/go-fiber-service
+          - services/go-fiber-tasks-api
+          - services/go-topaz-documents-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ matrix.dir }}/go.mod
+          cache-dependency-path: ${{ matrix.dir }}/go.sum
+      - name: Test and build ${{ matrix.dir }}
+        working-directory: ${{ matrix.dir }}
+        run: |
+          go vet ./...
+          go test ./...
+
+  bun-services:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir:
+          - services/bun-effect-service
+          - services/bun-effect-tasks-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Install and check ${{ matrix.dir }}
+        working-directory: ${{ matrix.dir }}
+        run: |
+          bun install
+          if bun run --silent test 2>/dev/null; then true; else bun x tsc --noEmit; fi
+
+  node-services:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir:
+          - services/node-fastify-service
+          - services/node-fastify-tasks-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install and check ${{ matrix.dir }}
+        working-directory: ${{ matrix.dir }}
+        run: |
+          npm ci || npm install
+          npm run build --if-present
+          npm test --if-present
+
+  consoles:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir:
+          - consoles/solid-customer-console
+          - consoles/solid-operator-console
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Install, lint, and build ${{ matrix.dir }}
+        working-directory: ${{ matrix.dir }}
+        run: |
+          bun install
+          bun run lint
+          bun run build

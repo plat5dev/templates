@@ -1,5 +1,5 @@
+import * as oauth from "oauth4webapi"
 import { config } from "../config"
-import { randomString, sha256Challenge } from "./pkce"
 
 const STORAGE_KEY = "plat5.customer-console.tokens"
 const PKCE_KEY = "plat5.customer-console.pkce"
@@ -25,8 +25,58 @@ export type TokenSet = {
 
 type PkceState = {
   state: string
+  nonce: string
   verifier: string
   returnTo: string
+}
+
+const client: oauth.Client = { client_id: config.authClientId }
+const clientAuth = oauth.None()
+
+function buildIssuerConfig() {
+  const issuer = new URL(config.authIssuer)
+  // oauth4webapi refuses plain http. Allow it for a local dev IdP only.
+  const local = issuer.protocol === "http:" && ["localhost", "127.0.0.1"].includes(issuer.hostname)
+  const httpOptions = local ? { [oauth.allowInsecureRequests]: true } : {}
+  return { issuer, httpOptions }
+}
+
+type IssuerConfig = ReturnType<typeof buildIssuerConfig>
+let cachedIssuer: IssuerConfig | undefined
+
+function issuerConfig(): IssuerConfig {
+  return (cachedIssuer ??= buildIssuerConfig())
+}
+
+type Discovered = { as: oauth.AuthorizationServer; oidc: boolean }
+let serverPromise: Promise<Discovered> | undefined
+
+async function discoverAs(algorithm: "oidc" | "oauth2"): Promise<Discovered> {
+  const { issuer, httpOptions } = issuerConfig()
+  const res = await oauth.discoveryRequest(issuer, { ...httpOptions, algorithm })
+  return { as: await oauth.processDiscoveryResponse(issuer, res), oidc: algorithm === "oidc" }
+}
+
+// OIDC Discovery, falling back to OAuth 2.0 Authorization Server Metadata (RFC 8414)
+// for IdPs that only publish RFC 8414 metadata (such as Plat5 Auth).
+async function discover(): Promise<Discovered> {
+  try {
+    return await discoverAs("oidc")
+  } catch (err) {
+    try {
+      return await discoverAs("oauth2")
+    } catch {
+      throw err
+    }
+  }
+}
+
+function authorizationServer(): Promise<Discovered> {
+  serverPromise ??= discover().catch((err: unknown) => {
+    serverPromise = undefined
+    throw err
+  })
+  return serverPromise
 }
 
 function loadTokens(): TokenSet | null {
@@ -193,10 +243,15 @@ export function clearStashedInvite(oauthState?: string | null): void {
 }
 
 export async function beginLogin(returnTo = "/"): Promise<void> {
-  const state = randomString(16)
-  const verifier = randomString(32)
-  const challenge = await sha256Challenge(verifier)
-  const pkce: PkceState = { state, verifier, returnTo }
+  const { as } = await authorizationServer()
+  if (!as.authorization_endpoint) {
+    throw new Error("IdP discovery document has no authorization_endpoint")
+  }
+  const state = oauth.generateRandomState()
+  const nonce = oauth.generateRandomNonce()
+  const verifier = oauth.generateRandomCodeVerifier()
+  const challenge = await oauth.calculatePKCECodeChallenge(verifier)
+  const pkce: PkceState = { state, nonce, verifier, returnTo }
   sessionStorage.setItem(PKCE_KEY, JSON.stringify(pkce))
 
   // CSRF `state` stays a nonce. Key the invite by that state on this origin.
@@ -206,14 +261,15 @@ export async function beginLogin(returnTo = "/"): Promise<void> {
     stashInviteByState(state, invite)
   }
 
-  const url = new URL(`${config.authIssuer}/authorize`)
+  const url = new URL(as.authorization_endpoint)
   url.searchParams.set("client_id", config.authClientId)
   url.searchParams.set("redirect_uri", config.authRedirectUri)
   url.searchParams.set("response_type", "code")
+  url.searchParams.set("scope", config.authScopes)
   url.searchParams.set("state", state)
+  url.searchParams.set("nonce", nonce)
   url.searchParams.set("code_challenge", challenge)
   url.searchParams.set("code_challenge_method", "S256")
-  url.searchParams.set("provider", "password")
   if (config.authAudience) {
     url.searchParams.set("audience", config.authAudience)
   }
@@ -232,18 +288,6 @@ export function completeLogin(search: string): Promise<string> {
 }
 
 async function completeLoginOnce(search: string): Promise<string> {
-  const params = new URLSearchParams(search)
-  const err = params.get("error")
-  if (err) {
-    throw new Error(params.get("error_description") || err)
-  }
-
-  const code = params.get("code")
-  const state = params.get("state")
-  if (!code || !state) {
-    throw new Error("Missing code or state in callback")
-  }
-
   const existing = loadTokens()
   if (existing && !sessionStorage.getItem(PKCE_KEY)) {
     return "/"
@@ -253,39 +297,31 @@ async function completeLoginOnce(search: string): Promise<string> {
   if (!raw) throw new Error("Missing PKCE state (try signing in again)")
   const pkce = JSON.parse(raw) as PkceState
 
-  if (pkce.state !== state) {
-    throw new Error("OAuth state mismatch")
-  }
+  const { httpOptions } = issuerConfig()
+  const { as, oidc } = await authorizationServer()
+  const callbackUrl = new URL(search.startsWith("?") ? search : `?${search}`, config.authRedirectUri)
+  const params = oauth.validateAuthResponse(as, client, callbackUrl, pkce.state)
+  const res = await oauth.authorizationCodeGrantRequest(
+    as,
+    client,
+    clientAuth,
+    params,
+    config.authRedirectUri,
+    pkce.verifier,
+    httpOptions,
+  )
 
-  const body = new URLSearchParams({
-    grant_type: "authorization_code",
-    code,
-    redirect_uri: config.authRedirectUri,
-    client_id: config.authClientId,
-    code_verifier: pkce.verifier,
-  })
+  const result = await oauth.processAuthorizationCodeResponse(
+    as,
+    client,
+    res,
+    oidc ? { expectedNonce: pkce.nonce, requireIdToken: true } : undefined,
+  )
 
-  const res = await fetch(`${config.authIssuer}/token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-  })
-
-  if (!res.ok) {
-    const text = await res.text()
-    throw new Error(`Token exchange failed: ${text || res.statusText}`)
-  }
-
-  const data = (await res.json()) as {
-    access_token: string
-    refresh_token?: string
-    expires_in?: number
-  }
-
-  const expiresIn = data.expires_in ?? 3600
+  const expiresIn = result.expires_in ?? 3600
   saveTokens({
-    access_token: data.access_token,
-    refresh_token: data.refresh_token,
+    access_token: result.access_token,
+    refresh_token: result.refresh_token,
     expires_at: Date.now() + expiresIn * 1000 - 30_000,
   })
   sessionStorage.removeItem(PKCE_KEY)
@@ -294,33 +330,27 @@ async function completeLoginOnce(search: string): Promise<string> {
 }
 
 async function refreshTokens(refreshToken: string): Promise<TokenSet> {
-  const body = new URLSearchParams({
-    grant_type: "refresh_token",
-    refresh_token: refreshToken,
-    client_id: config.authClientId,
-  })
-
-  const res = await fetch(`${config.authIssuer}/token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-  })
-
-  if (!res.ok) {
+  const { httpOptions } = issuerConfig()
+  const { as } = await authorizationServer()
+  let res: Response
+  try {
+    res = await oauth.refreshTokenGrantRequest(as, client, clientAuth, refreshToken, httpOptions)
+  } catch {
+    clearSession()
+    throw new Error("Session expired — sign in again")
+  }
+  let result: oauth.TokenEndpointResponse
+  try {
+    result = await oauth.processRefreshTokenResponse(as, client, res)
+  } catch {
     clearSession()
     throw new Error("Session expired — sign in again")
   }
 
-  const data = (await res.json()) as {
-    access_token: string
-    refresh_token?: string
-    expires_in?: number
-  }
-
-  const expiresIn = data.expires_in ?? 3600
+  const expiresIn = result.expires_in ?? 3600
   const tokens: TokenSet = {
-    access_token: data.access_token,
-    refresh_token: data.refresh_token ?? refreshToken,
+    access_token: result.access_token,
+    refresh_token: result.refresh_token ?? refreshToken,
     expires_at: Date.now() + expiresIn * 1000 - 30_000,
   }
   saveTokens(tokens)

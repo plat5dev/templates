@@ -16,5 +16,4 @@ fragments:
   compose: docker-compose.yml
 
 app:
-  compose: docker-compose.yml
   web: http://localhost:5412

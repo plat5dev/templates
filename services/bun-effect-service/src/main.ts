@@ -20,7 +20,18 @@ const program = Effect.sync(() => {
           member_id: req.headers.get("X-Plat5-Member-Id") ?? "",
         });
       }
-      return Response.json({ error: "not_found" }, { status: 404 });
+      return Response.json(
+        {
+          error: {
+            type: "invalid_request_error",
+            code: "NOT_FOUND",
+            message: "Resource not found.",
+            request_id: req.headers.get("X-Request-ID") ?? null,
+            details: null,
+          },
+        },
+        { status: 404 },
+      );
     },
   });
 
