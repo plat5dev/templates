@@ -1,10 +1,10 @@
 # Operator console (Solid + TanStack + UI SDK)
 
-A starter console for your operators, on the [operator gateway](https://github.com/plat5dev/operator): every tree of nodes and every person, their bindings, members, service accounts, keys, invites, tasks and audit logs, the operator log, and a raw request workbench for anything else.
+A general-purpose starter console for your operators, on the [operator gateway](https://github.com/plat5dev/operator): every tree of nodes and every person, their bindings, members, service accounts, keys, invites and audit logs, the operator log, and a raw request workbench for anything else.
 
 It is a static SPA. It signs operators in with OIDC or OAuth 2.0 (authorization code + PKCE, public client), then calls the operator gateway's paths by node id with the operator token. It has no backend and no secrets. The gateway authenticates, authorizes, and records every request in the operator log.
 
-`plat5 init` copies it into a project's `operator-console/` folder, beside the API starter. Fork it, customize `src/api/kinds.ts` and `src/appTabs.tsx`, and replace the starter Tasks tab with your own domain views.
+`plat5 init` (or `plat5 add solid-operator-console`) copies it into a project's `operator-console/` folder and renders `src/api/kinds.ts` from your `plat5.yml`. Add your own domain tabs in `src/appTabs.tsx`.
 
 Stack: **Vite 8 · Solid 2 · TanStack Router · TanStack Query · `@ui-sdk/solid` · Tailwind CSS v4 · TypeScript · `oauth4webapi`**
 
@@ -44,20 +44,20 @@ Plain `http` issuers are refused except on `localhost` and `127.0.0.1`.
 ```
 src/
   router.tsx         typed TanStack Router tree mirroring operator gateway paths
-  appTabs.tsx        your API's domain tabs on a node (Tasks on project by default)
+  appTabs.tsx        extension hook for your API's domain tabs on a node
   config.ts          runtime /config.js → VITE_* → dev defaults
   index.css          @layer ui-sdk, Tailwind v4, and amber operator design tokens
-  api/               client.ts, kinds.ts, identity.ts, audit.ts, tasks.ts, queries.ts, useMemberNames.ts
+  api/               client.ts, kinds.ts, identity.ts, audit.ts, queries.ts, useMemberNames.ts
   auth/              OIDC/OAuth2 PKCE (oidc.ts), sessionStorage token (session.ts), AuthContext
   components/ui/     styled wrappers around @ui-sdk/solid primitives (Dialog, Drawer, Select, Combobox, Menu, Tabs, SegmentedControl, Collapsible, Toast, AlertDialog)
   components/        Layout, ErrorAlert, NodeCrumbs, NodeTable, ActAs, KeysTable, AuditLog, auditValues, RoleSelect, RequireAuth, Wordmark
-  pages/             HomePage, CallbackPage, NodesPage, NodePage, TasksTab, MemberPage, ServiceAccountPage, UsersPage, UserPage, OperatorLogPage, RequestPage
+  pages/             HomePage, CallbackPage, NodesPage, NodePage, MemberPage, ServiceAccountPage, UsersPage, UserPage, OperatorLogPage, RequestPage
 ```
 
 ### Customizing for your product
 
-- **Node kinds**: edit `KINDS` in `src/api/kinds.ts` to match your `plat5.yml`.
-- **Replace Tasks with your API's tabs**: edit `APP_NODE_TABS` in `src/appTabs.tsx` and delete `src/api/tasks.ts` and `src/pages/TasksTab.tsx`.
+- **Node kinds**: `src/api/kinds.ts` is rendered from `plat5.yml` on `init`/`add`; update it if you change `kinds:` later.
+- **Add your API's tabs**: register tabs in `APP_NODE_TABS` in `src/appTabs.tsx`.
 - **Add a standalone page**: add a page in `src/pages/`, register its route in `src/router.tsx`, and link it in `src/components/Layout.tsx`.
 
 ## Production image

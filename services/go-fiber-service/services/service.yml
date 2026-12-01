@@ -2,9 +2,9 @@
 [[.ServiceName]]:
   url: http://[[.ServiceName]]:3000
   scopes:
-    organization:
-      upstream_prefix: /orgs/{organization.id}
+    [[.RootKind.Name]]:
+      upstream_prefix: /[[.RootKind.Collection]]/{[[.RootKind.Name]].id}
       routes:
         - path: /[[.ServiceName]]
           methods:
-            GET: { permissions: [[.Perm "organization" "read"]] }
+            GET: { permissions: [[.Perm .RootKind.Name "read"]] }

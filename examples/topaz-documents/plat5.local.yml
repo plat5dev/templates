@@ -1,0 +1,22 @@
+# How plat5 start runs this project on your machine.
+project_id: topaz-documents
+cli: ">=0.18.0"
+versions:
+  plat5: latest
+  auth: latest
+modules:
+  auth: true
+  operator: false
+observability:
+  mode: local
+authorizer:
+  cache_ttl: 5s
+  negative_cache_ttl: 2s
+  timeout: 2s
+  url: http://topaz:9393
+routes:
+  permission_separator: _
+app:
+  compose: ./docker-compose.yml
+infra:
+  compose: ./docker-compose.infra.yml

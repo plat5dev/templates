@@ -6,11 +6,11 @@ const port = Number(process.env.PORT ?? 3000);
 const internalPort = Number(process.env.INTERNAL_PORT ?? 3001);
 
 const app = Fastify({ logger: true });
-app.get<{ Params: { organization_id: string } }>(
-  `/orgs/:organization_id${routePrefix}`,
+app.get<{ Params: { node_id: string } }>(
+  `/[[.RootKind.Collection]]/:node_id${routePrefix}`,
   async (req) => ({
     service: serviceName,
-    organization_id: req.params.organization_id,
+    "[[.RootKind.Name]]_id": req.params.node_id,
     member_id: req.headers["x-plat5-member-id"] ?? "",
   }),
 );

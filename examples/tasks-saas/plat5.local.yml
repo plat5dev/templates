@@ -1,0 +1,20 @@
+# How plat5 start runs this project on your machine.
+project_id: tasks-saas
+cli: ">=0.18.0"
+versions:
+  plat5: latest
+  auth: latest
+  operator: latest
+modules:
+  auth: true
+  operator: true
+observability:
+  mode: local
+app:
+  compose: ./docker-compose.yml
+  web: http://localhost:3001
+operator:
+  config: ./operator.yml
+  console:
+    compose: ./operator-console/docker-compose.yml
+    web: http://localhost:5412

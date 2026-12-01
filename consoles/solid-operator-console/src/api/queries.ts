@@ -14,7 +14,6 @@ import type {
   ServiceAccount,
   User,
 } from "./identity"
-import type { Task } from "./tasks"
 
 export type Paged<T> = {
   items: T[]
@@ -65,7 +64,6 @@ export const queryKeys = {
   keys: (base: string) => ["keys", base] as const,
   invites: (nodeId: string) => ["invites", nodeId] as const,
   auditEvents: (base: string, query: string) => ["audit-events", base, query] as const,
-  tasks: (projectId: string, memberId?: string) => ["tasks", projectId, memberId ?? ""] as const,
 
   usersLookup: (issuer: string, subject: string) => ["users-lookup", issuer, subject] as const,
   user: (userId: string) => ["user", userId] as const,
@@ -205,16 +203,6 @@ export const queries = {
     return infiniteQueryOptions({
       queryKey: queryKeys.auditEvents(base, query),
       queryFn: ({ pageParam }) => fetchPaged<AuditEvent>(target, "audit_events", pageParam),
-      initialPageParam: undefined as string | undefined,
-      getNextPageParam: nextCursor,
-    })
-  },
-
-  tasks: (projectId: string, memberId?: string) => {
-    const target = path`/services/api/projects/${projectId}/tasks`
-    return infiniteQueryOptions({
-      queryKey: queryKeys.tasks(projectId, memberId),
-      queryFn: ({ pageParam }) => fetchPaged<Task>(target, "tasks", pageParam, { asMember: memberId }),
       initialPageParam: undefined as string | undefined,
       getNextPageParam: nextCursor,
     })

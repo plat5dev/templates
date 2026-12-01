@@ -3,12 +3,14 @@ import {
   createRoute,
   createRouter,
   Navigate,
+  type AnyRoute,
 } from "@tanstack/solid-router"
+import { CHAIN, getKind, isRoot, ROOT_PATH } from "./api/tree"
+import { APP_NODE_PAGES } from "./appPages"
 import { AuthProvider } from "./auth/AuthContext"
 import { Layout } from "./components/Layout"
 import { RequireAuth } from "./components/RequireAuth"
 import { AppOverlays } from "./components/ui/overlays"
-import { LearnPage } from "./learn/LearnPage"
 import { NodeScope } from "./org/NodeScope"
 import { AuditPage } from "./pages/AuditPage"
 import { BindingsPage } from "./pages/BindingsPage"
@@ -21,14 +23,10 @@ import { MembersPage } from "./pages/MembersPage"
 import { OrgsPage } from "./pages/OrgsPage"
 import { ServiceAccountsPage } from "./pages/ServiceAccountsPage"
 import { SettingsPage } from "./pages/SettingsPage"
-import { TasksPage } from "./pages/TasksPage"
 import { UserKeysPage } from "./pages/UserKeysPage"
 import { UserPage } from "./pages/UserPage"
 
-// Paths mirror the gateway's, by slug:
-//   /user, /user/keys
-//   /orgs/$organization/...
-//   /orgs/$organization/projects/$project/...
+// Paths mirror the gateway's, by slug, built dynamically from `CHAIN` in `src/api/tree.ts`.
 
 const rootRoute = createRootRoute({
   component: () => (
@@ -62,12 +60,6 @@ const callbackRoute = createRoute({
   component: CallbackPage,
 })
 
-const learnRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/learn",
-  component: LearnPage,
-})
-
 const userRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/user",
@@ -88,9 +80,9 @@ const userKeysRoute = createRoute({
   ),
 })
 
-const orgsRoute = createRoute({
+const rootsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/orgs",
+  path: ROOT_PATH,
   component: () => (
     <RequireAuth>
       <OrgsPage />
@@ -98,152 +90,129 @@ const orgsRoute = createRoute({
   ),
 })
 
-// Organization scope: /orgs/$organization/...
-const orgRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/orgs/$organization",
-  component: function OrgScopeRoute() {
-    const params = orgRoute.useParams()
-    return (
-      <RequireAuth>
-        <NodeScope kind="organization" slug={params().organization} />
-      </RequireAuth>
+function buildKindRoute(parentRoute: AnyRoute, index: number, prefixPattern: string): AnyRoute {
+  const kind = CHAIN[index]!
+  const meta = getKind(kind)
+  const segmentPath = `/${meta.collection}/$${kind}`
+  const fullPattern = `${prefixPattern}${segmentPath}`
+
+  const scopeRoute = createRoute({
+    getParentRoute: () => parentRoute,
+    path: segmentPath,
+    component: function ScopeRoute() {
+      const params = scopeRoute.useParams() as () => Record<string, string>
+      const slug = () => params()[kind] ?? ""
+      return index === 0 ? (
+        <RequireAuth>
+          <NodeScope kind={kind} slug={slug()} />
+        </RequireAuth>
+      ) : (
+        <NodeScope kind={kind} slug={slug()} />
+      )
+    },
+  })
+
+  const children: AnyRoute[] = [
+    createRoute({
+      getParentRoute: () => scopeRoute,
+      path: "/",
+      component: function ScopeIndexRoute() {
+        const params = scopeRoute.useParams() as () => Record<string, string>
+        return <Navigate to={`${fullPattern}/${meta.home}` as never} params={params() as never} replace />
+      },
+    }),
+  ]
+
+  if (meta.child) {
+    const childMeta = getKind(meta.child)
+    const childKind = meta.child
+    children.push(
+      createRoute({
+        getParentRoute: () => scopeRoute,
+        path: `/${childMeta.collection}`,
+        component: () => <ChildrenPage kind={childKind} />,
+      }),
     )
-  },
-})
+  }
 
-const orgIndexRoute = createRoute({
-  getParentRoute: () => orgRoute,
-  path: "/",
-  component: function OrgIndexRoute() {
-    const params = orgRoute.useParams()
-    return <Navigate to="/orgs/$organization/projects" params={{ organization: params().organization }} replace />
-  },
-})
-
-const orgProjectsRoute = createRoute({
-  getParentRoute: () => orgRoute,
-  path: "/projects",
-  component: () => <ChildrenPage kind="project" />,
-})
-
-const orgMembersRoute = createRoute({
-  getParentRoute: () => orgRoute,
-  path: "/members",
-  component: MembersPage,
-})
-
-const orgBindingsRoute = createRoute({
-  getParentRoute: () => orgRoute,
-  path: "/bindings",
-  component: BindingsPage,
-})
-
-const orgServiceAccountsRoute = createRoute({
-  getParentRoute: () => orgRoute,
-  path: "/service-accounts",
-  component: ServiceAccountsPage,
-})
-
-const orgInvitesRoute = createRoute({
-  getParentRoute: () => orgRoute,
-  path: "/invites",
-  component: InvitesPage,
-})
-
-const orgAuditRoute = createRoute({
-  getParentRoute: () => orgRoute,
-  path: "/audit-events",
-  component: AuditPage,
-})
-
-const orgSettingsRoute = createRoute({
-  getParentRoute: () => orgRoute,
-  path: "/settings",
-  component: SettingsPage,
-})
-
-// Project scope: /orgs/$organization/projects/$project/...
-const projectRoute = createRoute({
-  getParentRoute: () => orgRoute,
-  path: "/projects/$project",
-  component: function ProjectScopeRoute() {
-    const params = projectRoute.useParams()
-    return <NodeScope kind="project" slug={params().project} />
-  },
-})
-
-const projectIndexRoute = createRoute({
-  getParentRoute: () => projectRoute,
-  path: "/",
-  component: function ProjectIndexRoute() {
-    const params = projectRoute.useParams()
-    return (
-      <Navigate
-        to="/orgs/$organization/projects/$project/tasks"
-        params={{ organization: params().organization, project: params().project }}
-        replace
-      />
+  for (const page of APP_NODE_PAGES.filter((p) => p.kind === kind)) {
+    children.push(
+      createRoute({
+        getParentRoute: () => scopeRoute,
+        path: `/${page.path}`,
+        component: page.component,
+      }),
     )
-  },
-})
+  }
 
-const projectTasksRoute = createRoute({
-  getParentRoute: () => projectRoute,
-  path: "/tasks",
-  component: TasksPage,
-})
+  if (isRoot(kind)) {
+    children.push(
+      createRoute({
+        getParentRoute: () => scopeRoute,
+        path: "/members",
+        component: MembersPage,
+      }),
+    )
+  }
 
-const projectBindingsRoute = createRoute({
-  getParentRoute: () => projectRoute,
-  path: "/bindings",
-  component: BindingsPage,
-})
+  if (meta.bindings) {
+    children.push(
+      createRoute({
+        getParentRoute: () => scopeRoute,
+        path: "/bindings",
+        component: BindingsPage,
+      }),
+    )
+  }
 
-const projectServiceAccountsRoute = createRoute({
-  getParentRoute: () => projectRoute,
-  path: "/service-accounts",
-  component: ServiceAccountsPage,
-})
+  if (meta.serviceAccounts) {
+    children.push(
+      createRoute({
+        getParentRoute: () => scopeRoute,
+        path: "/service-accounts",
+        component: ServiceAccountsPage,
+      }),
+    )
+  }
 
-const projectAuditRoute = createRoute({
-  getParentRoute: () => projectRoute,
-  path: "/audit-events",
-  component: AuditPage,
-})
+  if (meta.invites) {
+    children.push(
+      createRoute({
+        getParentRoute: () => scopeRoute,
+        path: "/invites",
+        component: InvitesPage,
+      }),
+    )
+  }
 
-const projectSettingsRoute = createRoute({
-  getParentRoute: () => projectRoute,
-  path: "/settings",
-  component: SettingsPage,
-})
+  children.push(
+    createRoute({
+      getParentRoute: () => scopeRoute,
+      path: "/audit-events",
+      component: AuditPage,
+    }),
+    createRoute({
+      getParentRoute: () => scopeRoute,
+      path: "/settings",
+      component: SettingsPage,
+    }),
+  )
+
+  if (index + 1 < CHAIN.length) {
+    children.push(buildKindRoute(scopeRoute, index + 1, fullPattern))
+  }
+
+  return scopeRoute.addChildren(children)
+}
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
   callbackRoute,
-  learnRoute,
   userRoute,
   userKeysRoute,
-  orgsRoute,
-  orgRoute.addChildren([
-    orgIndexRoute,
-    orgProjectsRoute,
-    orgMembersRoute,
-    orgBindingsRoute,
-    orgServiceAccountsRoute,
-    orgInvitesRoute,
-    orgAuditRoute,
-    orgSettingsRoute,
-    projectRoute.addChildren([
-      projectIndexRoute,
-      projectTasksRoute,
-      projectBindingsRoute,
-      projectServiceAccountsRoute,
-      projectAuditRoute,
-      projectSettingsRoute,
-    ]),
-  ]),
+  rootsRoute,
+  buildKindRoute(rootRoute, 0, ""),
 ])
 
 export const router = createRouter({

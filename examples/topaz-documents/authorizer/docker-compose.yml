@@ -1,0 +1,33 @@
+services:
+  topaz:
+    image: ghcr.io/aserto-dev/topaz:0.33.28
+    command: ["run", "--config-file", "/config/config.yaml"]
+    ports:
+      - "127.0.0.1:${TOPAZ_PORT:-9393}:9393"
+    volumes:
+      - ./config.yaml:/config/config.yaml:ro
+      - topaz_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9393/api/v3/directory/manifest >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+    restart: unless-stopped
+
+  topaz-manifest:
+    image: alpine:3.21
+    depends_on:
+      topaz:
+        condition: service_healthy
+    volumes:
+      - ./manifest.yaml:/config/manifest.yaml:ro
+    command:
+      - sh
+      - -c
+      - |
+        wget -qO- --header='Content-Type: application/yaml' --post-file=/config/manifest.yaml http://topaz:9393/api/v3/directory/manifest >/dev/null
+    restart: "no"
+
+volumes:
+  topaz_data:

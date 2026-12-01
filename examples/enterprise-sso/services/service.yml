@@ -1,0 +1,10 @@
+# Routes for service at the Plat5 gateway.
+service:
+  url: http://service:3000
+  scopes:
+    organization:
+      upstream_prefix: /orgs/{organization.id}
+      routes:
+        - path: /service
+          methods:
+            GET: { permissions: organization:read }

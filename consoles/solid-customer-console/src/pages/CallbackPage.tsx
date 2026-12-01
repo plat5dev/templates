@@ -1,7 +1,7 @@
 import { createSignal, onSettled, Show } from "solid-js"
 import { inviteRefused } from "../api/client"
 import { api } from "../api/endpoints"
-import { nodeHome } from "../api/tree"
+import { getKind, nodeHome, ROOT_KIND, ROOT_PATH } from "../api/tree"
 import { clearStashedInvite, completeLogin, peekStashedInvite } from "../auth/session"
 import { ErrorAlert } from "../components/ErrorAlert"
 import { Card, CardBody, LoadingState } from "../components/ui/Badge"
@@ -58,8 +58,8 @@ export function CallbackPage() {
                   Try again
                 </a>
               </Show>
-              <a class={buttonClass(refused() ? "primary" : "default")} href="/orgs">
-                Organizations
+              <a class={buttonClass(refused() ? "primary" : "default")} href={ROOT_PATH}>
+                {getKind(ROOT_KIND).plural}
               </a>
             </div>
           </CardBody>

@@ -12,7 +12,7 @@ import {
   type NodeStatus,
   type RateLimitTier,
 } from "../api/identity"
-import { childKinds, plural } from "../api/kinds"
+import { childKinds, MANAGES_ROLES, plural } from "../api/kinds"
 import { queries, queryKeys } from "../api/queries"
 import { useMemberNames } from "../api/useMemberNames"
 import { APP_NODE_TABS } from "../appTabs"
@@ -85,7 +85,7 @@ function defaultTab(node: Node): { tab: NodeTab; kind?: string } {
   if (kinds.length > 0) return { tab: "children", kind: kinds[0] }
   const appTab = APP_NODE_TABS.find((t) => t.kind === node.kind)
   if (appTab) return { tab: appTab.key }
-  return { tab: "bindings" }
+  return { tab: MANAGES_ROLES ? "bindings" : "audit-events" }
 }
 
 /** A node of any kind, by id: compact header + metadata bar + lifecycle actions, then
@@ -128,11 +128,11 @@ export function NodePage(props: { tab?: NodeTab }) {
           const tabs = createMemo<[string, string][]>(() => [
             ...childKinds(n().kind).map((k): [string, string] => [`children/${k}`, plural(k)]),
             ...appTabs().map((t): [string, string] => [t.key, t.label]),
-            ["bindings", "Bindings"],
+            ...(MANAGES_ROLES ? ([["bindings", "Bindings"]] as [string, string][]) : []),
             ...(isRoot() ? ([["members", "Members"]] as [string, string][]) : []),
             ["service-accounts", "Service accounts"],
             ...(isRoot() ? ([["invites", "Invites"]] as [string, string][]) : []),
-            ["roles", "Roles"],
+            ...(MANAGES_ROLES ? ([["roles", "Roles"]] as [string, string][]) : []),
             ["audit-events", "Audit log"],
           ])
 

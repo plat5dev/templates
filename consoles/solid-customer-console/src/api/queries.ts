@@ -7,7 +7,6 @@ import { api } from "./endpoints"
  */
 export const queryKeys = {
   user: () => ["user"] as const,
-  profile: () => ["user", "profile"] as const,
   myKeys: () => ["user", "keys"] as const,
   myAudit: () => ["user", "audit-events"] as const,
   myNodes: (kind?: string, deleted = false) => ["user", "nodes", { kind: kind ?? "all", deleted }] as const,
@@ -27,7 +26,6 @@ export const queryKeys = {
   serviceAccountKeys: (path: string, id: string) => ["service-account-keys", path, id] as const,
   invites: (path: string) => ["invites", path] as const,
   auditEvents: (path: string) => ["audit-events", path] as const,
-  tasks: (projectPath: string) => ["tasks", projectPath] as const,
 }
 
 export const queries = {
@@ -35,12 +33,6 @@ export const queries = {
     queryOptions({
       queryKey: queryKeys.user(),
       queryFn: () => api.getUser(),
-    }),
-
-  profile: () =>
-    queryOptions({
-      queryKey: queryKeys.profile(),
-      queryFn: () => api.getProfile(),
     }),
 
   myKeys: () =>
@@ -130,11 +122,5 @@ export const queries = {
         last.has_more && last.audit_events.length > 0
           ? last.audit_events[last.audit_events.length - 1]!.id
           : undefined,
-    }),
-
-  tasks: (projectPath: string) =>
-    queryOptions({
-      queryKey: queryKeys.tasks(projectPath),
-      queryFn: () => api.listTasks(projectPath),
     }),
 }

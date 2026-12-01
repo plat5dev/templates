@@ -1,10 +1,14 @@
-// The deployment's kinds, as its plat5.yml declares them: each kind's parent, and
-// what its nodes are called here. A deployment with other kinds changes this map.
+// The deployment's kinds, rendered from plat5.yml: each kind's parent, and what its
+// nodes are called here. Update this map if you change kinds in plat5.yml later.
 
 export const KINDS: Record<string, { parent: string | null; plural: string }> = {
-  organization: { parent: null, plural: "Organizations" },
-  project: { parent: "organization", plural: "Projects" },
+[[- range .Kinds]]
+  "[[.Name]]": { parent: [[if .Parent]]"[[.Parent]]"[[else]]null[[end]], plural: "[[.Plural]]" },
+[[- end]]
 }
+
+/** Whether Plat5 manages role bindings and roles (true in built-in RBAC and hybrid AuthZEN modes). */
+export const MANAGES_ROLES = [[.ManagesRoles]]
 
 /** The kinds with no parent: the roots of trees. */
 export const rootKinds = Object.keys(KINDS).filter((k) => KINDS[k]!.parent === null)

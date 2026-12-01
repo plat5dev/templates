@@ -1,0 +1,5 @@
+module github.com/example/service
+
+go 1.27.0
+
+require github.com/gofiber/fiber/v3 v3.6.1

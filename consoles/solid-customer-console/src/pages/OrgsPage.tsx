@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from
 import { hasCode } from "../api/client"
 import { api } from "../api/endpoints"
 import { queries, queryKeys } from "../api/queries"
-import { nodeHome, nodePath } from "../api/tree"
+import { getKind, nodeHome, nodePath, ROOT_KIND, ROOT_PATH } from "../api/tree"
 import type { Node } from "../api/types"
 import { ErrorAlert } from "../components/ErrorAlert"
 import { Icon } from "../components/icons"
@@ -42,8 +42,9 @@ export function OrgsPage() {
   const [error, setError] = createSignal<unknown>(null)
   const [expired, setExpired] = createSignal<ReadonlySet<string>>(new Set())
 
-  const orgsQuery = useQuery(() => queries.myNodes("organization", false))
-  const deletedQuery = useQuery(() => queries.myNodes("organization", true))
+  const rootMeta = getKind(ROOT_KIND)
+  const orgsQuery = useQuery(() => queries.myNodes(ROOT_KIND, false))
+  const deletedQuery = useQuery(() => queries.myNodes(ROOT_KIND, true))
   const allNodesQuery = useQuery(() => queries.myNodes())
 
   const orgs = createMemo(() => (orgsQuery.isSuccess ? orgsQuery.data : []))
@@ -61,7 +62,7 @@ export function OrgsPage() {
     () => {
       const firstDeleted = deleted()[0]
       return {
-        create: { method: "POST", path: "/orgs" },
+        create: { method: "POST", path: ROOT_PATH },
         restore: firstDeleted ? { method: "POST", path: `${nodePath(firstDeleted)}/restore` } : null,
         ...Object.fromEntries(
           [...orgs(), ...sharedNodes()].map((n) => [
@@ -80,7 +81,7 @@ export function OrgsPage() {
     ({ hash, allowed }) => {
       if ((hash === "create" || hash === "#create") && allowed) {
         setCreateOpen(true)
-        void navigate({ to: "/orgs", hash: "", replace: true })
+        void navigate({ to: ROOT_PATH as never, hash: "", replace: true })
       }
     },
   )
@@ -123,9 +124,9 @@ export function OrgsPage() {
   return (
     <>
       <PageHead
-        eyebrow="/user/nodes?kind=organization"
-        title="Organizations"
-        lede="Pick an organization to work in, or create a new one."
+        eyebrow={`/user/nodes?kind=${ROOT_KIND}`}
+        title={rootMeta.plural}
+        lede={`Pick a ${rootMeta.label.toLowerCase()} to work in, or create a new one.`}
         actions={
           <Show when={can.create}>
             <Button
@@ -136,7 +137,7 @@ export function OrgsPage() {
               }}
             >
               <Icon name="plus" class="h-3.5 w-3.5" />
-              New organization
+              New {rootMeta.label.toLowerCase()}
             </Button>
           </Show>
         }

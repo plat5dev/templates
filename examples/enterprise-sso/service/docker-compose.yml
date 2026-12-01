@@ -1,0 +1,26 @@
+services:
+  service:
+    build:
+      context: .
+      target: local
+    labels:
+      service.name: service
+      service.namespace: service
+    environment:
+      PORT: 3000
+      INTERNAL_PORT: 3001
+      SERVICE_NAME: service
+      ROUTE_PREFIX: /service
+    volumes:
+      - .:/app
+      - service_go_mod_cache:/go/pkg/mod
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3001/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  service_go_mod_cache:

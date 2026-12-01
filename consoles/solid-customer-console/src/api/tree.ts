@@ -1,6 +1,6 @@
 import type { Ancestor, Node } from "./types"
 
-export type KindName = "organization" | "project"
+export type KindName = string
 
 export type Kind = {
   /** The kind's collection in the path: `/orgs/{organization}`, `/projects/{project}`. */
@@ -8,7 +8,7 @@ export type Kind = {
   parent: KindName | null
   /** The kind below it, or null at the bottom of the tree. */
   child: KindName | null
-  /** The page a node opens on: its children, or at the bottom, your API's tasks. */
+  /** The page a node opens on: its children, or at the bottom, bindings/members/settings (or your own app page). */
   home: string
   /** Display names, singular and plural. */
   label: string
@@ -21,40 +21,42 @@ export type Kind = {
   bindings: boolean
 }
 
+/** Whether Plat5 manages role bindings and roles (true in built-in RBAC and hybrid AuthZEN modes). */
+export const MANAGES_ROLES = [[.ManagesRoles]]
+
 /**
- * The deployment's kinds, as `plat5.yml` declares them (organization > project), and how
- * this app shows each. Console paths mirror the gateway's paths, by slug.
+ * The deployment's kinds, rendered from `plat5.yml`, and how this console shows each.
+ * Console paths mirror the gateway's paths, by slug.
  */
-export const KINDS: Record<KindName, Kind> = {
-  organization: {
-    collection: "orgs",
-    parent: null,
-    child: "project",
-    home: "projects",
-    label: "Organization",
-    plural: "Organizations",
+export const KINDS: Record<string, Kind> = {
+[[- range .Kinds]]
+  "[[.Name]]": {
+    collection: "[[.Collection]]",
+    parent: [[if .Parent]]"[[.Parent]]"[[else]]null[[end]],
+    child: [[if .Child]]"[[.Child]]"[[else]]null[[end]],
+    home: "[[if .ChildCollection]][[.ChildCollection]][[else if $.ManagesRoles]]bindings[[else if .IsRoot]]members[[else]]settings[[end]]",
+    label: "[[.Label]]",
+    plural: "[[.Plural]]",
     serviceAccounts: true,
-    invites: true,
-    bindings: true,
+    invites: [[.IsRoot]],
+    bindings: [[$.ManagesRoles]],
   },
-  project: {
-    collection: "projects",
-    parent: "organization",
-    child: null,
-    home: "tasks",
-    label: "Project",
-    plural: "Projects",
-    serviceAccounts: true,
-    invites: false,
-    bindings: true,
-  },
+[[- end]]
 }
 
-/** The kinds root first: organization, project. */
-export const CHAIN: KindName[] = ["organization", "project"]
+/** The kinds root first, rendered from `plat5.yml`. */
+export const CHAIN: KindName[] = [
+[[- range .Kinds]]
+  "[[.Name]]",
+[[- end]]
+]
+
+export const ROOT_KIND: KindName = CHAIN[0]!
+export const ROOT_COLLECTION: string = KINDS[ROOT_KIND]!.collection
+export const ROOT_PATH = `/${ROOT_COLLECTION}`
 
 export function getKind(kind: string): Kind {
-  const k = KINDS[kind as KindName]
+  const k = KINDS[kind]
   if (!k) throw new Error(`Unknown node kind: ${kind}`)
   return k
 }
@@ -72,7 +74,7 @@ export function nodePath(node: Node): string {
   return node.ancestors.map(segment).join("") + segment(node)
 }
 
-/** Where a node opens in this app: its children, or a project's tasks. */
+/** Where a node opens in this app. */
 export function nodeHome(node: Node): string {
   return `${nodePath(node)}/${getKind(node.kind).home}`
 }
@@ -80,13 +82,13 @@ export function nodeHome(node: Node): string {
 /** A node a path names: its kind, slug and path. */
 export type Level = { kind: KindName; slug: string; path: string }
 
-/** The nodes a path names, root first: `/orgs/acme/projects/web/…` is the org, then the project. */
+/** The nodes a path names, root first. */
 export function chainFromPath(pathname: string): Level[] {
   const parts = pathname.split("/").filter(Boolean)
   const out: Level[] = []
   let path = ""
   for (const [i, kind] of CHAIN.entries()) {
-    const collection = KINDS[kind].collection
+    const collection = KINDS[kind]!.collection
     if (parts[i * 2] !== collection || !parts[i * 2 + 1]) break
     path += `/${collection}/${parts[i * 2 + 1]}`
     out.push({ kind, slug: parts[i * 2 + 1]!, path })

@@ -1,4 +1,5 @@
 import { apiFetch, listAll } from "./client"
+import { ROOT_PATH } from "./tree"
 import type {
   AuditEvent,
   Binding,
@@ -10,12 +11,9 @@ import type {
   Member,
   Membership,
   Node,
-  Profile,
   Redeemed,
   RolesList,
   ServiceAccount,
-  Task,
-  TaskStatus,
   User,
 } from "./types"
 
@@ -52,11 +50,9 @@ export const api = {
   revokeMyKey: (keyId: string) => apiFetch<void>(`/user/keys/${keyId}`, send("DELETE")),
   redeemInvite: (token: string) => apiFetch<Redeemed>("/user/invites/redeem", send("POST", { token })),
   listMyAuditEvents: (startingAfter?: string) => auditPage("/user/audit-events", startingAfter),
-  getProfile: () => apiFetch<Profile>("/user/profile"),
-  putProfile: (bio: string) => apiFetch<Profile>("/user/profile", send("PUT", { bio })),
 
   // Nodes.
-  createOrg: (displayName: string) => apiFetch<Node>("/orgs", send("POST", { display_name: displayName })),
+  createOrg: (displayName: string) => apiFetch<Node>(ROOT_PATH, send("POST", { display_name: displayName })),
   getNode: (path: string) => apiFetch<Node>(path),
   renameNode: (path: string, displayName: string) =>
     apiFetch<Node>(path, send("PATCH", { display_name: displayName })),
@@ -121,16 +117,4 @@ export const api = {
 
   /** A node's log, and everything below it, newest first. */
   listAuditEvents: (path: string, startingAfter?: string) => auditPage(`${path}/audit-events`, startingAfter),
-
-  // Your API: tasks inside a project.
-  listTasks: (projectPath: string) => listAll<Task>(`${projectPath}/tasks`, "tasks"),
-  createTask: (projectPath: string, title: string) =>
-    apiFetch<Task>(`${projectPath}/tasks`, send("POST", { title })),
-  updateTask: (projectPath: string, taskId: string, body: { title?: string; status?: TaskStatus }) =>
-    apiFetch<Task>(`${projectPath}/tasks/${taskId}`, send("PATCH", body)),
-  deleteTask: (projectPath: string, taskId: string) =>
-    apiFetch<void>(`${projectPath}/tasks/${taskId}`, send("DELETE")),
-
-  /** Any gateway path, with a credential other than the sign-in (the Learn page's probes). */
-  probe: <T>(path: string, bearer?: string) => apiFetch<T>(path, bearer ? { bearer } : {}),
 }

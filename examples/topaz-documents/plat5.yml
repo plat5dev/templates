@@ -1,0 +1,27 @@
+defaults:
+  rate_limit:
+    - standard
+deletion_grace: 30d
+kinds:
+  organization:
+    list_permission: organization_read
+    path: /orgs/{organization}
+  project:
+    list_permission: project_read
+    parent: organization
+    path: /projects/{project}
+rate_limits:
+  standard:
+    requests: 100
+    window: 1s
+reserved_slugs:
+  - new
+  - settings
+  - api
+  - admin
+authorizer:
+  mode: authzen
+services:
+  - services/identity.yml
+  - services/audit.yml
+  - services/api.yml

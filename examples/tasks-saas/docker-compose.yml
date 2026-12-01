@@ -1,0 +1,4 @@
+include:
+  - api/docker-compose.yml
+  - customer-console/docker-compose.yml
+  - operator-console/docker-compose.yml

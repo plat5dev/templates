@@ -1,0 +1,57 @@
+creator_role: admin
+defaults:
+  rate_limit:
+    - standard
+deletion_grace: 30d
+kinds:
+  organization:
+    list_permission: organization:read
+    path: /orgs/{organization}
+  project:
+    bind_creator: false
+    list_permission: project:read
+    parent: organization
+    path: /projects/{project}
+rate_limits:
+  standard:
+    requests: 100
+    window: 1s
+reserved_slugs:
+  - new
+  - settings
+  - api
+  - admin
+roles:
+  admin:
+    bindable_at:
+      - organization
+      - project
+    permissions:
+      - '*'
+  developer:
+    bindable_at:
+      - organization
+      - project
+    includes:
+      - member
+    permissions:
+      - project:read
+      - project:write
+      - project:bindings:read
+  member:
+    bindable_at:
+      - organization
+    permissions:
+      - organization:read
+  viewer:
+    bindable_at:
+      - organization
+      - project
+    includes:
+      - member
+    permissions:
+      - project:read
+services:
+  - services/identity.yml
+  - services/audit.yml
+  - services/api.yml

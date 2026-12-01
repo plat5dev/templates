@@ -2,7 +2,7 @@ import { Link, Outlet } from "@tanstack/solid-router"
 import { useQuery, useQueryClient } from "@tanstack/solid-query"
 import { createEffect, createMemo, Match, Show, Switch, useContext } from "solid-js"
 import { queries, queryKeys } from "../api/queries"
-import { getKind, type KindName } from "../api/tree"
+import { getKind, ROOT_KIND, ROOT_PATH, type KindName } from "../api/tree"
 import type { Node } from "../api/types"
 import { ErrorAlert } from "../components/ErrorAlert"
 import { LoadingState } from "../components/ui/Badge"
@@ -118,8 +118,8 @@ function Unreachable(props: { error: unknown }) {
     <div class="max-w-2xl space-y-4">
       <ErrorAlert error={props.error} />
       <Show when={can.orgs}>
-        <Link to="/orgs" class="text-sm font-medium text-accent-text hover:underline underline-offset-2">
-          Back to Organizations
+        <Link to={ROOT_PATH as never} class="text-sm font-medium text-accent-text hover:underline underline-offset-2">
+          Back to {getKind(ROOT_KIND).plural}
         </Link>
       </Show>
     </div>

@@ -22,14 +22,6 @@ export type User = {
   status: "active" | "suspended"
 }
 
-/** This app's own data about the person, on your API (`/user/profile`). */
-export type Profile = {
-  user_id: string
-  bio: string
-  created_at: string
-  updated_at: string
-}
-
 export type Ancestor = {
   id: string
   kind: string
@@ -163,19 +155,6 @@ export type CreateInviteBody = {
 export type Redeemed = {
   member_id: string
   node: Node
-}
-
-export type TaskStatus = "todo" | "in_progress" | "done"
-
-/** Your API's task. `created_by` is the member id of whoever created it. */
-export type Task = {
-  id: string
-  project_id: string
-  title: string
-  status: TaskStatus
-  created_by: string
-  created_at: string
-  updated_at: string
 }
 
 /** One audited request: a node's log (`GET …/audit-events`) or the person's (`GET /user/audit-events`). */

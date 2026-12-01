@@ -1,0 +1,36 @@
+# How plat5 start runs this project on your machine.
+project_id: enterprise-sso
+cli: ">=0.18.0"
+versions:
+  plat5: latest
+  operator: latest
+modules:
+  auth: false
+  operator: true
+observability:
+  mode: local
+gateway:
+  scope_claim: scope
+idp:
+  audiences:
+    - plat5
+  client_id: plat5
+  issuer: http://localhost:8080/realms/enterprise-sso
+  jwks_uri: http://keycloak:8080/realms/enterprise-sso/protocol/openid-connect/certs
+  name_claims:
+    - name
+    - preferred_username
+  subject_claim: sub
+operator:
+  idp:
+    audiences:
+      - operator-console
+    client_id: operator-console
+    issuer: http://localhost:8080/realms/enterprise-sso
+    jwks_uri: http://keycloak:8080/realms/enterprise-sso/protocol/openid-connect/certs
+    operator_id_claim: sub
+  config: ./operator.yml
+app:
+  compose: ./docker-compose.yml
+infra:
+  compose: ./docker-compose.infra.yml

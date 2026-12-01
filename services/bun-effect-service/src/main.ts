@@ -5,7 +5,7 @@ const routePrefix = `/${(process.env.ROUTE_PREFIX ?? serviceName).replace(/^\/+|
 const port = Number(process.env.PORT ?? 3000);
 const internalPort = Number(process.env.INTERNAL_PORT ?? 3001);
 
-const routePattern = new RegExp(`^/orgs/([^/]+)${routePrefix}$`);
+const routePattern = new RegExp(`^/[[.RootKind.Collection]]/([^/]+)${routePrefix}$`);
 
 const program = Effect.sync(() => {
   Bun.serve({
@@ -16,7 +16,7 @@ const program = Effect.sync(() => {
       if (match) {
         return Response.json({
           service: serviceName,
-          organization_id: match[1],
+          "[[.RootKind.Name]]_id": match[1],
           member_id: req.headers.get("X-Plat5-Member-Id") ?? "",
         });
       }

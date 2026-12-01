@@ -3,13 +3,13 @@ import { useLocation, useNavigate } from "@tanstack/solid-router"
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import { api } from "../api/endpoints"
 import { queries, queryKeys } from "../api/queries"
+import { ROOT_KIND } from "../api/tree"
 import type { AuditEvent } from "../api/types"
 import { useAuth } from "../auth/AuthContext"
 import { idpSubject } from "../auth/session"
 import { AuditEventRow } from "../components/AuditEventRow"
 import { ErrorAlert } from "../components/ErrorAlert"
 import {
-  Badge,
   Card,
   CardBody,
   CardFoot,
@@ -21,13 +21,13 @@ import {
   Status,
 } from "../components/ui/Badge"
 import { Button } from "../components/ui/Button"
-import { Field, FieldDescription, FieldLabel, Input, Textarea } from "../components/ui/Field"
+import { Field, FieldDescription, FieldLabel, Input } from "../components/ui/Field"
 import { confirm, toast } from "../components/ui/overlays"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "../components/ui/Tabs"
 import { useRouteChecks } from "../org/routeChecks"
 
 /**
- * You, as a person: your account, this app's profile, and personal activity.
+ * You, as a person: your account settings and personal activity.
  * Navigating to `/user#delete-account` triggers the delete confirmation dialog.
  */
 export function UserPage() {
@@ -38,31 +38,21 @@ export function UserPage() {
 
   const [tab, setTab] = createSignal<"profile" | "activity">("profile")
   const [name, setName] = createSignal("")
-  const [bio, setBio] = createSignal("")
   const [error, setError] = createSignal<unknown>(null)
 
   const userQuery = useQuery(() => queries.user())
-  const profileQuery = useQuery(() => queries.profile())
-  const orgsQuery = useQuery(() => queries.myNodes("organization", false))
+  const orgsQuery = useQuery(() => queries.myNodes(ROOT_KIND, false))
   const auditQuery = useInfiniteQuery(() => queries.myAudit())
 
   const can = useRouteChecks(() => ({
     rename: { method: "PATCH", path: "/user" },
     remove: { method: "DELETE", path: "/user" },
-    profile: { method: "PUT", path: "/user/profile" },
   }))
 
   createEffect(
     () => (userQuery.isSuccess ? userQuery.data.name ?? "" : ""),
     (v) => {
       setName(v)
-    },
-  )
-
-  createEffect(
-    () => (profileQuery.isSuccess ? profileQuery.data.bio : ""),
-    (v) => {
-      setBio(v)
     },
   )
 
@@ -73,16 +63,6 @@ export function UserPage() {
       setError(null)
       toast.success(u.name ? "Name updated" : "Name cleared")
       await queryClient.invalidateQueries({ queryKey: queryKeys.user() })
-    },
-    onError: (err) => setError(err),
-  }))
-
-  const profileMutation = useMutation(() => ({
-    mutationFn: (nextBio: string) => api.putProfile(nextBio),
-    onSuccess: async () => {
-      setError(null)
-      toast.success("Profile saved")
-      await queryClient.invalidateQueries({ queryKey: queryKeys.profile() })
     },
     onError: (err) => setError(err),
   }))
@@ -124,12 +104,6 @@ export function UserPage() {
     void nameMutation.mutate(name().trim())
   }
 
-  function onSaveProfile(e: SubmitEvent) {
-    e.preventDefault()
-    if (!can.profile) return
-    void profileMutation.mutate(bio())
-  }
-
   const events = createMemo(() =>
     auditQuery.isSuccess ? auditQuery.data.pages.flatMap((p) => p.audit_events) : [],
   )
@@ -145,25 +119,22 @@ export function UserPage() {
 
   return (
     <>
-      <PageHead eyebrow="/user" title="Profile" lede="Your account settings, app profile, and personal activity." />
+      <PageHead eyebrow="/user" title="Account" lede="Your account settings and personal activity." />
       <ErrorAlert error={error()} onDismiss={() => setError(null)} />
       <Show when={userQuery.isError}>
         <ErrorAlert error={userQuery.error} />
       </Show>
-      <Show when={profileQuery.isError}>
-        <ErrorAlert error={profileQuery.error} />
-      </Show>
 
       <Tabs value={tab()} onValueChange={(v) => v && setTab(v as "profile" | "activity")}>
-        <TabsList aria-label="Profile sections">
-          <TabsTab value="profile">Account &amp; Profile</TabsTab>
+        <TabsList aria-label="Account sections">
+          <TabsTab value="profile">Account</TabsTab>
           <TabsTab value="activity">Your activity</TabsTab>
         </TabsList>
 
         <TabsPanel value="profile">
           <Switch>
-            <Match when={userQuery.isPending || profileQuery.isPending}>
-              <LoadingState>Loading profile…</LoadingState>
+            <Match when={userQuery.isPending}>
+              <LoadingState>Loading account…</LoadingState>
             </Match>
             <Match when={true}>
               <div class="max-w-2xl space-y-5">
@@ -229,47 +200,6 @@ export function UserPage() {
                     </div>
                   </CardBody>
                 </Card>
-
-                <form onSubmit={onSaveProfile}>
-                  <Card>
-                    <CardHead>
-                      <h2 class="text-sm font-semibold text-text">App profile</h2>
-                      <Badge>your API</Badge>
-                    </CardHead>
-                    <CardBody>
-                      <p class="text-xs text-text-2">
-                        Your application&apos;s own data about you, stored at <code>/user/profile</code>.
-                      </p>
-                      <Show when={profileQuery.isSuccess}>
-                        <div class="space-y-1">
-                          <div class="text-xs font-medium text-text">User ID</div>
-                          <div class="flex items-center gap-1.5">
-                            <code class="text-xs text-text break-all">{profileQuery.data.user_id}</code>
-                            <CopyButton value={profileQuery.data.user_id} label="User ID" />
-                          </div>
-                        </div>
-                      </Show>
-                      <Field name="bio">
-                        <FieldLabel>Bio</FieldLabel>
-                        <Textarea
-                          rows={3}
-                          value={bio()}
-                          onValueChange={setBio}
-                          maxlength={2000}
-                          readonly={!can.profile}
-                          placeholder="Tell your teammates a bit about yourself…"
-                        />
-                      </Field>
-                    </CardBody>
-                    <Show when={can.profile}>
-                      <CardFoot>
-                        <Button type="submit" variant="primary" disabled={profileMutation.isPending}>
-                          {profileMutation.isPending ? "Saving…" : "Save profile"}
-                        </Button>
-                      </CardFoot>
-                    </Show>
-                  </Card>
-                </form>
 
                 <Show when={can.remove}>
                   <Card danger>

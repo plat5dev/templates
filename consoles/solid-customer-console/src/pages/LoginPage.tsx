@@ -2,7 +2,7 @@ import { Navigate, useLocation, useNavigate } from "@tanstack/solid-router"
 import { createEffect, createSignal, Match, Switch } from "solid-js"
 import { inviteRefused } from "../api/client"
 import { api } from "../api/endpoints"
-import { nodeHome } from "../api/tree"
+import { nodeHome, ROOT_PATH } from "../api/tree"
 import { useAuth } from "../auth/AuthContext"
 import {
   captureInviteQuery,
@@ -72,7 +72,7 @@ export function LoginPage() {
 
       if (inviteLoginStarted === token) return
       inviteLoginStarted = token
-      void login("/orgs").catch((e: unknown) => {
+      void login(ROOT_PATH).catch((e: unknown) => {
         inviteLoginStarted = null
         setError(e)
       })
@@ -95,7 +95,7 @@ export function LoginPage() {
       })()
       return
     }
-    void login(pendingInvite() ? "/orgs" : from())
+    void login(pendingInvite() ? ROOT_PATH : from())
   }
 
   return (
@@ -115,7 +115,7 @@ export function LoginPage() {
             <CardBody>
               <h1 class="text-lg font-semibold tracking-tight text-text">This invite can&apos;t be used</h1>
               <ErrorAlert error={error()} />
-              <Button variant="primary" size="lg" block onClick={() => void navigate({ to: "/orgs" })}>
+              <Button variant="primary" size="lg" block onClick={() => void navigate({ to: ROOT_PATH as never })}>
                 Continue
               </Button>
             </CardBody>

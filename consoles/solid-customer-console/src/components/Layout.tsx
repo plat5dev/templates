@@ -1,6 +1,6 @@
 import { Link, Outlet, useLocation } from "@tanstack/solid-router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
-import { chainFromPath, getKind, type Level } from "../api/tree"
+import { chainFromPath, getKind, ROOT_KIND, ROOT_PATH, type Level } from "../api/tree"
 import { APP_NODE_PAGES } from "../appPages"
 import { useAuth } from "../auth/AuthContext"
 import { rememberScope } from "../org/lastScope"
@@ -213,9 +213,9 @@ export function Layout() {
             <Show
               when={here()}
               fallback={
-                <nav aria-label="Organizations" class="space-y-0.5">
-                  <NavLinkItem to="/orgs" icon="orgs" exact>
-                    Organizations
+                <nav aria-label={getKind(ROOT_KIND).plural} class="space-y-0.5">
+                  <NavLinkItem to={ROOT_PATH} icon="orgs" exact>
+                    {getKind(ROOT_KIND).plural}
                   </NavLinkItem>
                 </nav>
               }
@@ -226,12 +226,6 @@ export function Layout() {
         </div>
 
         <div class="space-y-3 border-t border-rule pt-3">
-          <nav aria-label="Learn" class="space-y-0.5">
-            <NavLinkItem to="/learn" icon="help">
-              How it works
-            </NavLinkItem>
-          </nav>
-
           <ThemeSwitch />
 
           <Show when={ready()}>
@@ -355,7 +349,7 @@ function NodeNav(props: { here: Level; allowed: Record<string, boolean> }) {
 
 function Brand() {
   return (
-    <Link to="/orgs" class="inline-flex items-center gap-2 text-text no-underline" aria-label="Your organizations">
+    <Link to={ROOT_PATH as never} class="inline-flex items-center gap-2 text-text no-underline" aria-label={`Your ${getKind(ROOT_KIND).plural.toLowerCase()}`}>
       <Wordmark />
       <span class="rounded border border-accent px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium leading-none text-accent-text">
         starter

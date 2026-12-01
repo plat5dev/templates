@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/solid-router"
 import { createEffect, createSignal, Show } from "solid-js"
 import { api } from "../api/endpoints"
 import { queryKeys } from "../api/queries"
-import { getKind, isRoot } from "../api/tree"
+import { getKind, isRoot, ROOT_PATH } from "../api/tree"
 import { ErrorAlert } from "../components/ErrorAlert"
 import { NodeHead } from "../components/NodeHead"
 import { Card, CardBody, CardFoot, CardHead, CopyButton } from "../components/ui/Badge"
@@ -55,7 +55,7 @@ export function SettingsPage() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.allMyNodes() })
       toast.success(`Left ${view().name}`)
-      void navigate({ to: "/orgs" })
+      void navigate({ to: ROOT_PATH as never })
     },
     onError: (err) => setError(err),
   }))
@@ -66,7 +66,7 @@ export function SettingsPage() {
       toast.success(`Deleted ${view().name}`)
       if (root()) {
         await queryClient.invalidateQueries({ queryKey: queryKeys.allMyNodes() })
-        void navigate({ to: "/orgs" })
+        void navigate({ to: ROOT_PATH as never })
       } else {
         const p = parent()!
         const col = getKind(view().kind).collection

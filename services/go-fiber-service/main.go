@@ -34,11 +34,11 @@ func run() error {
 
 	app := fiber.New()
 	app.Use(recover.New())
-	app.Get("/orgs/:organization_id"+routePrefix, func(c fiber.Ctx) error {
+	app.Get("/[[.RootKind.Collection]]/:[[.RootKind.Name]]_id"+routePrefix, func(c fiber.Ctx) error {
 		return c.JSON(fiber.Map{
-			"service":         serviceName,
-			"organization_id": c.Params("organization_id"),
-			"member_id":       c.Get("X-Plat5-Member-Id"),
+			"service":            serviceName,
+			"[[.RootKind.Name]]_id": c.Params("[[.RootKind.Name]]_id"),
+			"member_id":          c.Get("X-Plat5-Member-Id"),
 		})
 	})
 

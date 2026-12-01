@@ -1,8 +1,8 @@
 # Customer console (Solid + TanStack + UI SDK)
 
-A starter customer console for Plat5 API projects. It talks to Plat5 through the **gateway** and signs in with **Plat5 Auth** (browser OAuth/PKCE): profile, personal API keys, organizations and projects, members, access bindings, invite links, service accounts and keys, audit logs, and tasks.
+A general-purpose starter customer console for Plat5 API projects. It talks to Plat5 through the **gateway** and signs in with your IdP (browser OAuth/PKCE): account settings, personal API keys, hierarchy browsing, members, access bindings, invite links, service accounts and keys, and audit logs.
 
-The tasks API plugins (`go-fiber-tasks-api`, `node-fastify-tasks-api`, `bun-effect-tasks-api`) all implement the same API (tasks inside a project, and `/user/profile`), so this console works with any of them out of the box (and can be adapted to any Plat5 API such as `go-topaz-documents-api`). Fork it, rebrand it, and replace the starter domain pages with your own.
+`plat5 init` (or `plat5 add solid-customer-console`) renders `src/api/tree.ts` from your `plat5.yml` hierarchy and authz mode, so the console adapts to any node tree out of the box. Fork it, rebrand it, and register your own domain pages in `src/appPages.tsx`.
 
 Stack: **Vite 8 · Solid 2 · TanStack Router · TanStack Query · `@ui-sdk/solid` · Tailwind CSS v4 · TypeScript**
 
@@ -29,8 +29,8 @@ Both Auth and the gateway must allow `http://localhost:3001`: locally `plat5 sta
 
 ```
 src/
-  router.tsx         explicit typed TanStack Router tree mirroring gateway paths
-  appPages.tsx       your API's domain pages inside a node (Tasks by default)
+  router.tsx         dynamic TanStack Router tree mirroring gateway paths from src/api/tree.ts
+  appPages.tsx       extension hook for your API's domain pages inside a node
   index.css          @layer ui-sdk, Tailwind v4, and Plat5 design tokens
   api/               endpoints.ts, queries.ts (TanStack Query keys/options), tree.ts, client.ts
   auth/              PKCE sign-in, sessionStorage tokens, invite stashing, AuthContext
@@ -38,13 +38,12 @@ src/
   components/ui/     styled wrappers around @ui-sdk/solid primitives (Dialog, Select, Combobox, Menu, Tabs, Drawer, Toast, AlertDialog, …)
   components/        Layout (grouped sidebar + mobile Drawer), ScopeBar, ProfileMenu, ErrorAlert, …
   pages/             one file per route
-  learn/             self-contained "How it works" page and probes
 ```
 
 ### Customizing for your product
 
-- **Replace Tasks with your domain pages**: edit `APP_NODE_PAGES` in `src/appPages.tsx`, update the route under `projectRoute` in `src/router.tsx`, and add your API calls in `src/api/endpoints.ts` + `src/api/queries.ts`.
-- **Drop the teaching page**: delete `src/learn/`, its `learnRoute` in `src/router.tsx`, and its sidebar link in `src/components/Layout.tsx`.
+- **Add your domain pages**: register pages in `APP_NODE_PAGES` in `src/appPages.tsx` (automatically wired into the sidebar and router), and add your API calls in `src/api/endpoints.ts` + `src/api/queries.ts`.
+- **Hierarchy changes**: `src/api/tree.ts` is rendered from `plat5.yml` on `init`/`add`; update `KINDS` and `CHAIN` if you edit `kinds:` later.
 
 ## Production image
 

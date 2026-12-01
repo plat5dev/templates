@@ -1,36 +1,36 @@
 import type { JSX } from "@solidjs/web"
-import { path } from "./api/client"
 import type { Node } from "./api/identity"
-import { tasksKind } from "./api/tasks"
-import { TasksTab } from "./pages/TasksTab"
 
 export type AppNodeTab = {
-  /** Tab key (unique across tabs on a node). */
+  /** Tab key (must not collide with built-in tabs: children, bindings, members, service-accounts, invites, roles, audit-events). */
   key: string
-  /** Which kind in `KINDS` (`src/api/kinds.ts`) gets this tab. */
+  /** Node kind this tab appears on (e.g. `"project"`). */
   kind: string
   label: string
-  /** Console & gateway route pattern (use `$nodeId` for the node's id). */
+  /** TanStack Router path template (e.g. `"/projects/$nodeId/items"`). */
   routePath: string
-  /** Allow `?as=<memberId>` (sent as `X-Plat5-As-Member`) on this tab. */
+  /** Whether `?as=<memberId>` member impersonation is supported on this tab. */
   asMember?: boolean
-  /** Concrete console path for a given node. */
+  /** Build the console path for a given node. */
   nodePath: (node: Node) => string
   render: (props: { node: Node; memberId?: string }) => JSX.Element
 }
 
 /**
- * Your API's tabs on a node. Replace or remove the `tasks` entry when swapping out
- * the starter API for your own domain — `router.tsx` and `NodePage.tsx` read this list.
+ * Your API's domain tabs on a node. Add entries here to expose your own service views
+ * alongside the built-in Plat5 tabs (children, bindings, members, service accounts,
+ * invites, roles, and audit log).
+ *
+ * Example:
+ *
+ *   {
+ *     key: "orders",
+ *     kind: "organization",
+ *     label: "Orders",
+ *     routePath: "/orgs/$nodeId/orders",
+ *     asMember: true,
+ *     nodePath: (node) => path`/orgs/${node.id}/orders`,
+ *     render: ({ node, memberId }) => <OrdersTab node={node} memberId={memberId} />,
+ *   }
  */
-export const APP_NODE_TABS: AppNodeTab[] = [
-  {
-    key: "tasks",
-    kind: tasksKind,
-    label: "Tasks",
-    routePath: "/projects/$nodeId/tasks",
-    asMember: true,
-    nodePath: (node) => path`/projects/${node.id}/tasks`,
-    render: ({ node, memberId }) => <TasksTab node={node} memberId={memberId} />,
-  },
-]
+export const APP_NODE_TABS: AppNodeTab[] = []

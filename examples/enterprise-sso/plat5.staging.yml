@@ -1,0 +1,9 @@
+# Staging overlay for enterprise-sso.
+# Usage: plat5 plan -f plat5.yml -f plat5.staging.yml
+services:
+  identity:
+    url: http://identity.staging.internal:3000
+  audit:
+    url: http://audit.staging.internal:3002
+  service:
+    url: http://service.staging.internal:3000

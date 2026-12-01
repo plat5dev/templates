@@ -1,0 +1,2 @@
+include:
+  - idp/docker-compose.yml

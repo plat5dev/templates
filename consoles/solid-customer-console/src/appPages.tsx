@@ -2,32 +2,33 @@ import type { JSX } from "@solidjs/web"
 import type { KindName } from "./api/tree"
 import type { IconName } from "./components/icons"
 import type { RouteCheck } from "./org/routeChecks"
-import { TasksPage } from "./pages/TasksPage"
 
 export type AppNodePage = {
-  /** Which kind in `KINDS` (`src/api/tree.ts`) this page belongs to. */
+  /** Which node kind this page lives inside (e.g. `"project"` or `"organization"`). */
   kind: KindName
-  /** Path segment under the node (e.g. `"tasks"` -> `/orgs/{org}/projects/{project}/tasks`). */
+  /** Path segment under the node (e.g. `"orders"` -> `/orgs/{org}/orders`). */
   path: string
   label: string
   icon: IconName
-  /** Main gateway call that gates the sidebar link via `POST /access/routes`. */
+  /** The gateway call that decides whether the caller can see this nav item. */
   check: (nodePath: string) => RouteCheck
   component: () => JSX.Element
 }
 
 /**
- * Your API's pages inside a node. Replace or remove the `tasks` entry when swapping
- * out the starter API for your own domain — `Layout.tsx` reads this list for the
- * Workspace sidebar section, and `router.tsx` wires its route.
+ * Your API's domain pages inside a node. Add entries here to expose your own
+ * product views in the sidebar and router alongside Plat5's built-in identity
+ * and audit pages.
+ *
+ * Example:
+ *
+ *   {
+ *     kind: "project",
+ *     path: "orders",
+ *     label: "Orders",
+ *     icon: "tasks",
+ *     check: (at) => ({ method: "GET", path: `${at}/orders` }),
+ *     component: () => <OrdersPage />,
+ *   }
  */
-export const APP_NODE_PAGES: AppNodePage[] = [
-  {
-    kind: "project",
-    path: "tasks",
-    label: "Tasks",
-    icon: "tasks",
-    check: (at) => ({ method: "GET", path: `${at}/tasks` }),
-    component: () => <TasksPage />,
-  },
-]
+export const APP_NODE_PAGES: AppNodePage[] = []
