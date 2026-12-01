@@ -15,7 +15,7 @@ plat5 start
 This starts Plat5, applies `plat5.yml`, builds and runs this API from `docker-compose.yml`, and seeds a dev user with an organization (`/orgs/dev`) and personal key (`plat5 status` prints credentials).
 
 ```bash
-KEY=plat5-k-2-…   # from `plat5 status`
+KEY=plat5-uk-1-…   # from `plat5 status`
 curl -X POST localhost:5400/orgs/dev/projects -H "Authorization: Bearer $KEY" \
   -H 'Content-Type: application/json' -d '{"display_name": "Demo"}'
 curl -X POST localhost:5400/orgs/dev/projects/demo/tasks -H "Authorization: Bearer $KEY" \

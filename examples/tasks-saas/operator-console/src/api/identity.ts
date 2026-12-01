@@ -86,6 +86,7 @@ export type Group = {
 /** A root's security policy (`GET /nodes/{root_id}/security-policy`). */
 export type SecurityPolicy = {
   allow_personal_keys: boolean
+  allow_member_keys: boolean
   allowed_cidrs: string[]
   required_idp_claims: Record<string, string[]>
   updated_at: string | null

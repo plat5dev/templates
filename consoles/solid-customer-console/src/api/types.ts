@@ -167,7 +167,7 @@ export type AuditEvent = {
   actor: {
     member_id: string | null
     user_id: string | null
-    auth_type: "jwt" | "apikey"
+    auth_type: "jwt" | "user_key" | "member_key"
     key_id: string | null
   }
   service: string

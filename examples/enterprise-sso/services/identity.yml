@@ -82,6 +82,18 @@ identity:
           upstream: /nodes/{organization.id}/members/{member.id}
           methods:
             DELETE: { permissions: any_member }
+        - path: /membership/keys
+          upstream: /nodes/{organization.id}/members/{member.id}/keys
+          user_credential: true
+          methods:
+            GET: { permissions: any_member }
+            POST: { permissions: any_member }
+        - path: /membership/keys/{key_id}
+          upstream: /nodes/{organization.id}/members/{member.id}/keys/{key_id}
+          user_credential: true
+          methods:
+            PATCH: { permissions: any_member }
+            DELETE: { permissions: any_member }
         - path: /bindings
           methods:
             GET: { permissions: organization:bindings:read }
@@ -140,6 +152,12 @@ identity:
         - path: /members/{member_id}/status
           methods:
             PATCH: { permissions: organization:bindings:write }
+        - path: /members/{member_id}/keys
+          methods:
+            GET: { permissions: organization:bindings:read }
+        - path: /members/{member_id}/keys/{key_id}
+          methods:
+            DELETE: { permissions: organization:bindings:write }
         - path: /groups
           methods:
             GET: { permissions: organization:bindings:read }

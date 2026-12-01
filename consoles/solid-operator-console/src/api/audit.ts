@@ -14,7 +14,7 @@ export type AuditEvent = {
     member_id: string | null
     /** Only in a person's own log. */
     user_id: string | null
-    auth_type: "jwt" | "apikey"
+    auth_type: "jwt" | "user_key" | "member_key"
     /** null for a JWT. */
     key_id: string | null
   }

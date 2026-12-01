@@ -17,6 +17,7 @@ import { ChildrenPage } from "./pages/ChildrenPage"
 import { HomePage } from "./pages/HomePage"
 import { InvitesPage } from "./pages/InvitesPage"
 import { LoginPage } from "./pages/LoginPage"
+import { MemberKeysPage } from "./pages/MemberKeysPage"
 import { MembersPage } from "./pages/MembersPage"
 import { OrgsPage } from "./pages/OrgsPage"
 import { ServiceAccountsPage } from "./pages/ServiceAccountsPage"
@@ -139,6 +140,12 @@ const orgBindingsRoute = createRoute({
   component: BindingsPage,
 })
 
+const orgKeysRoute = createRoute({
+  getParentRoute: () => orgRoute,
+  path: "/keys",
+  component: MemberKeysPage,
+})
+
 const orgServiceAccountsRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: "/service-accounts",
@@ -229,6 +236,7 @@ const routeTree = rootRoute.addChildren([
   orgRoute.addChildren([
     orgIndexRoute,
     orgProjectsRoute,
+    orgKeysRoute,
     orgMembersRoute,
     orgBindingsRoute,
     orgServiceAccountsRoute,

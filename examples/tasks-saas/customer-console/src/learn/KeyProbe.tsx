@@ -87,7 +87,7 @@ export function KeyProbe() {
             mono
             value={key()}
             onValueChange={setKey}
-            placeholder="plat5-k-2-…"
+            placeholder="plat5-uk-1-… or plat5-mk-1-…"
             required
           />
         </Field>

@@ -23,6 +23,8 @@ export const queryKeys = {
   bindings: (path: string) => ["bindings", path] as const,
   members: (rootPath: string) => ["members", rootPath] as const,
   member: (rootPath: string, memberId: string) => ["member", rootPath, memberId] as const,
+  membershipKeys: (rootPath: string) => ["membership-keys", rootPath] as const,
+  memberKeys: (rootPath: string, memberId: string) => ["member-keys", rootPath, memberId] as const,
   serviceAccounts: (path: string) => ["service-accounts", path] as const,
   serviceAccountKeys: (path: string, id: string) => ["service-account-keys", path, id] as const,
   invites: (path: string) => ["invites", path] as const,
@@ -101,6 +103,18 @@ export const queries = {
     queryOptions({
       queryKey: queryKeys.members(rootPath),
       queryFn: () => api.listMembers(rootPath),
+    }),
+
+  membershipKeys: (rootPath: string) =>
+    queryOptions({
+      queryKey: queryKeys.membershipKeys(rootPath),
+      queryFn: () => api.listMembershipKeys(rootPath),
+    }),
+
+  memberKeys: (rootPath: string, memberId: string) =>
+    queryOptions({
+      queryKey: queryKeys.memberKeys(rootPath, memberId),
+      queryFn: () => api.listMemberKeys(rootPath, memberId),
     }),
 
   serviceAccounts: (path: string) =>

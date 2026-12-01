@@ -19,6 +19,7 @@ import { ChildrenPage } from "./pages/ChildrenPage"
 import { HomePage } from "./pages/HomePage"
 import { InvitesPage } from "./pages/InvitesPage"
 import { LoginPage } from "./pages/LoginPage"
+import { MemberKeysPage } from "./pages/MemberKeysPage"
 import { MembersPage } from "./pages/MembersPage"
 import { OrgsPage } from "./pages/OrgsPage"
 import { ServiceAccountsPage } from "./pages/ServiceAccountsPage"
@@ -147,6 +148,11 @@ function buildKindRoute(parentRoute: AnyRoute, index: number, prefixPattern: str
 
   if (isRoot(kind)) {
     children.push(
+      createRoute({
+        getParentRoute: () => scopeRoute,
+        path: "/keys",
+        component: MemberKeysPage,
+      }),
       createRoute({
         getParentRoute: () => scopeRoute,
         path: "/members",

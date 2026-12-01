@@ -53,6 +53,14 @@ function nodePages(level: Level): NavItem[] {
       check: get(`${at}/${getKind(k.child).collection}`),
     },
     k.parent === null && {
+      key: "keys",
+      to: `${at}/keys`,
+      icon: "keys",
+      label: "API keys",
+      group: "workspace",
+      check: get(`${at}/membership/keys`),
+    },
+    k.parent === null && {
       key: "members",
       to: `${at}/members`,
       icon: "members",

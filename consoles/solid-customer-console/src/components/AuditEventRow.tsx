@@ -25,7 +25,13 @@ export function AuditEventRow(props: { event: AuditEvent; actor: string; where?:
         <span>·</span>
         <span class="font-mono">{props.event.service}</span>
         <span>·</span>
-        <span>{props.event.actor.auth_type === "jwt" ? "sign-in" : "API key"}</span>
+        <span>
+          {props.event.actor.auth_type === "jwt"
+            ? "sign-in"
+            : props.event.actor.auth_type === "user_key"
+              ? "user key"
+              : "member key"}
+        </span>
         <Show when={props.where}>
           <span>·</span>
           <span>{props.where}</span>

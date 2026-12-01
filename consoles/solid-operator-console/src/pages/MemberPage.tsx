@@ -5,6 +5,7 @@ import { api, hasCode, path } from "../api/client"
 import { writable, type Member } from "../api/identity"
 import { queries, queryKeys } from "../api/queries"
 import { ErrorAlert } from "../components/ErrorAlert"
+import { KeysTable } from "../components/KeysTable"
 import { NodeCrumbs } from "../components/NodeCrumbs"
 import {
   Card,
@@ -175,6 +176,14 @@ export function MemberPage() {
 
               <Show when={m().status !== "removed"}>
                 <AtRoot rootId={nodeId()} memberId={m().id} />
+                <section class="space-y-3">
+                  <h2 class="text-sm font-semibold text-text">API keys</h2>
+                  <KeysTable
+                    base={path`/services/identity/nodes/${nodeId()}/members/${m().id}/keys`}
+                    canRevoke={rootWritable()}
+                    onPurged={() => void queryClient.invalidateQueries({ queryKey: queryKeys.node(nodeId()) })}
+                  />
+                </section>
               </Show>
             </>
           )

@@ -99,6 +99,17 @@ export const api = {
   removeMember: (rootPath: string, memberId: string) =>
     apiFetch<void>(`${rootPath}/members/${memberId}`, send("DELETE")),
 
+  // Org-scoped member keys (self-service and admin governance).
+  listMembershipKeys: (rootPath: string) => listAll<Key>(`${rootPath}/membership/keys`, "keys"),
+  createMembershipKey: (rootPath: string, name: string) =>
+    apiFetch<CreatedKey>(`${rootPath}/membership/keys`, send("POST", name ? { name } : {})),
+  revokeMembershipKey: (rootPath: string, keyId: string) =>
+    apiFetch<void>(`${rootPath}/membership/keys/${keyId}`, send("DELETE")),
+  listMemberKeys: (rootPath: string, memberId: string) =>
+    listAll<Key>(`${rootPath}/members/${memberId}/keys`, "keys"),
+  revokeMemberKey: (rootPath: string, memberId: string, keyId: string) =>
+    apiFetch<void>(`${rootPath}/members/${memberId}/keys/${keyId}`, send("DELETE")),
+
   // Service accounts that belong to a node, and their keys.
   listServiceAccounts: (path: string) => listAll<ServiceAccount>(`${path}/service-accounts`, "service_accounts"),
   createServiceAccount: (path: string, name: string, role?: string) =>

@@ -7,6 +7,7 @@ import type { Member } from "../api/types"
 import { ErrorAlert } from "../components/ErrorAlert"
 import { Icon } from "../components/icons"
 import { initials } from "../components/initials"
+import { KeyRow } from "../components/KeyRow"
 import { memberName } from "../components/names"
 import { NodeHead } from "../components/NodeHead"
 import { RoleSelect } from "../components/RoleSelect"
@@ -36,6 +37,7 @@ export function MembersPage() {
 
   const [search, setSearch] = createSignal("")
   const [addOpen, setAddOpen] = createSignal(false)
+  const [keysMember, setKeysMember] = createSignal<Member | null>(null)
   const [subject, setSubject] = createSignal("")
   const [role, setRole] = createSignal("")
   const [error, setError] = createSignal<unknown>(null)
@@ -45,11 +47,13 @@ export function MembersPage() {
 
   const other = () =>
     members().find((m) => m.type === "user" && m.id !== org().membership.member_id)
+  const anyMember = () => members()[0]
 
   const can = useRouteChecks(
     () => ({
       add: { method: "POST", path: `${org().path}/members` },
       remove: other() ? { method: "DELETE", path: `${org().path}/members/${other()!.id}` } : null,
+      memberKeys: anyMember() ? { method: "GET", path: `${org().path}/members/${anyMember()!.id}/keys` } : null,
       roles: { method: "GET", path: `${org().path}/roles` },
       leave: { method: "DELETE", path: `${org().path}/membership` },
       serviceAccounts: { method: "GET", path: `${org().path}/service-accounts` },
@@ -205,34 +209,45 @@ export function MembersPage() {
                               </Show>
                             </td>
                             <td class="px-4 py-3 text-right whitespace-nowrap">
-                              <Switch>
-                                <Match when={me && can.leave}>
-                                  <Link
-                                    to={`${org().path}/settings` as never}
-                                    class={buttonClass("ghost", "sm")}
-                                  >
-                                    Leave
-                                  </Link>
-                                </Match>
-                                <Match when={bot && can.serviceAccounts}>
-                                  <Link
-                                    to={`${org().path}/service-accounts` as never}
-                                    class={buttonClass("ghost", "sm")}
-                                  >
-                                    Service accounts
-                                  </Link>
-                                </Match>
-                                <Match when={!me && !bot && can.remove}>
+                              <div class="inline-flex items-center gap-1">
+                                <Show when={can.memberKeys}>
                                   <Button
                                     size="sm"
                                     variant="ghost"
-                                    disabled={removeMutation.isPending}
-                                    onClick={() => void onRemove(m)}
+                                    onClick={() => setKeysMember(m)}
                                   >
-                                    Remove
+                                    Keys
                                   </Button>
-                                </Match>
-                              </Switch>
+                                </Show>
+                                <Switch>
+                                  <Match when={me && can.leave}>
+                                    <Link
+                                      to={`${org().path}/settings` as never}
+                                      class={buttonClass("ghost", "sm")}
+                                    >
+                                      Leave
+                                    </Link>
+                                  </Match>
+                                  <Match when={bot && can.serviceAccounts}>
+                                    <Link
+                                      to={`${org().path}/service-accounts` as never}
+                                      class={buttonClass("ghost", "sm")}
+                                    >
+                                      Service accounts
+                                    </Link>
+                                  </Match>
+                                  <Match when={!me && !bot && can.remove}>
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      disabled={removeMutation.isPending}
+                                      onClick={() => void onRemove(m)}
+                                    >
+                                      Remove
+                                    </Button>
+                                  </Match>
+                                </Switch>
+                              </div>
                             </td>
                           </tr>
                         )
@@ -306,6 +321,93 @@ export function MembersPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <Show when={keysMember()}>
+        {(member) => (
+          <MemberKeysDialog
+            rootPath={org().path}
+            member={member()}
+            onClose={() => setKeysMember(null)}
+          />
+        )}
+      </Show>
     </>
+  )
+}
+
+function MemberKeysDialog(props: { rootPath: string; member: Member; onClose: () => void }) {
+  const queryClient = useQueryClient()
+  const [error, setError] = createSignal<unknown>(null)
+
+  const keysQuery = useQuery(() => queries.memberKeys(props.rootPath, props.member.id))
+  const keys = createMemo(() => (keysQuery.isSuccess ? keysQuery.data : []))
+  const liveKey = () => keys().find((k) => !k.revoked_at)
+
+  const can = useRouteChecks(
+    () => ({
+      revoke: liveKey()
+        ? { method: "DELETE" as const, path: `${props.rootPath}/members/${props.member.id}/keys/${liveKey()!.id}` }
+        : null,
+    }),
+    () => keysQuery.isSuccess,
+  )
+
+  const revokeMutation = useMutation(() => ({
+    mutationFn: (keyId: string) => api.revokeMemberKey(props.rootPath, props.member.id, keyId),
+    onSuccess: async () => {
+      setError(null)
+      toast.success("Member key revoked")
+      await queryClient.invalidateQueries({ queryKey: queryKeys.memberKeys(props.rootPath, props.member.id) })
+    },
+    onError: (err) => setError(err),
+  }))
+
+  async function onRevoke(keyId: string) {
+    const yes = await confirm({
+      title: "Revoke this member key?",
+      description: `This key belonging to ${memberName(props.member)} will stop working immediately.`,
+      confirmLabel: "Revoke key",
+      danger: true,
+    })
+    if (!yes) return
+    void revokeMutation.mutate(keyId)
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) props.onClose() }}>
+      <DialogBackdrop />
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Member keys — {memberName(props.member)}</DialogTitle>
+          <DialogDescription>
+            Org-scoped API keys owned by this member. Admins can inspect and revoke keys, never mint keys for another user.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <ErrorAlert error={error()} onDismiss={() => setError(null)} />
+          <Show when={keysQuery.isError}>
+            <ErrorAlert error={keysQuery.error} />
+          </Show>
+          <Switch>
+            <Match when={keysQuery.isPending}>
+              <LoadingState />
+            </Match>
+            <Match when={keys().length === 0}>
+              <EmptyState title="No member keys" description="This member has not created any org-scoped API keys." />
+            </Match>
+            <Match when={keys().length > 0}>
+              <div class="divide-y divide-rule rounded-xl border border-rule bg-surface">
+                <For each={keys()}>
+                  {(k) => <KeyRow k={k} onRevoke={can.revoke ? () => void onRevoke(k.id) : undefined} />}
+                </For>
+              </div>
+            </Match>
+          </Switch>
+        </DialogBody>
+        <DialogFooter>
+          <DialogClose>Close</DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
