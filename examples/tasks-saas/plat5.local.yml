@@ -2,9 +2,9 @@
 project_id: tasks-saas
 cli: ">=0.20.0"
 versions:
-  plat5: v0.21.0
-  auth: v0.5.0
-  operator: v0.11.0
+  plat5: v0.21.1
+  auth: v0.5.1
+  operator: v0.11.1
 modules:
   auth: true
   operator: true
