@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { Link, useParams } from "@tanstack/solid-router"
 import { createSignal, For, Match, Show, Switch } from "solid-js"
-import { api, hasCode, path } from "../api/client"
+import { api, ApiError, hasCode, path } from "../api/client"
 import { writable, type Member } from "../api/identity"
+import { HAS_AUTHORIZER, MANAGES_ROLES } from "../api/kinds"
 import { queries, queryKeys } from "../api/queries"
 import { ErrorAlert } from "../components/ErrorAlert"
 import { KeysTable } from "../components/KeysTable"
@@ -217,12 +218,24 @@ function PersonLink(props: { memberId: string }) {
 
 /** What the member holds at the root (`GET /nodes/{root_id}/memberships/{member_id}`). */
 function AtRoot(props: { rootId: string; memberId: string }) {
-  const membershipQuery = useQuery(() => queries.membership(props.rootId, props.memberId))
+  const membershipQuery = useQuery(() => ({
+    ...queries.membership(props.rootId, props.memberId),
+    enabled: MANAGES_ROLES,
+  }))
+
+  const isDisabled = () =>
+    !MANAGES_ROLES || (membershipQuery.error instanceof ApiError && membershipQuery.error.status === 404)
 
   return (
     <section class="space-y-3">
       <h2 class="text-sm font-semibold text-text">At the root</h2>
       <Switch>
+        <Match when={isDisabled()}>
+          <EmptyState
+            title="Managed by external authorizer"
+            description="Roles and permissions for this deployment are decided by its external authorizer rather than built-in RBAC bindings."
+          />
+        </Match>
         <Match when={membershipQuery.isPending}>
           <LoadingState />
         </Match>
@@ -259,14 +272,19 @@ function AtRoot(props: { rootId: string; memberId: string }) {
                     </DetailRow>
                     <DetailRow label="Permissions">
                       <Show
-                        when={(membershipQuery.data!.permissions?.length ?? 0) > 0}
-                        fallback={<span class="text-xs text-muted">none</span>}
+                        when={!HAS_AUTHORIZER}
+                        fallback={<span class="text-xs text-muted">Managed by external authorizer</span>}
                       >
-                        <div class="flex flex-wrap gap-1.5">
-                          <For each={membershipQuery.data!.permissions ?? []}>
-                            {(p) => <Chip>{p}</Chip>}
-                          </For>
-                        </div>
+                        <Show
+                          when={(membershipQuery.data!.permissions?.length ?? 0) > 0}
+                          fallback={<span class="text-xs text-muted">none</span>}
+                        >
+                          <div class="flex flex-wrap gap-1.5">
+                            <For each={membershipQuery.data!.permissions ?? []}>
+                              {(p) => <Chip>{p}</Chip>}
+                            </For>
+                          </div>
+                        </Show>
                       </Show>
                     </DetailRow>
                   </DetailList>

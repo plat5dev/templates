@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/solid-router"
 import { createEffect, createSignal, Show } from "solid-js"
 import { api } from "../api/endpoints"
 import { queryKeys } from "../api/queries"
-import { getKind, isRoot, ROOT_PATH } from "../api/tree"
+import { getKind, HAS_AUTHORIZER, isRoot, MANAGES_ROLES, ROOT_PATH } from "../api/tree"
 import { ErrorAlert } from "../components/ErrorAlert"
 import { NodeHead } from "../components/NodeHead"
 import { Card, CardBody, CardFoot, CardHead, CopyButton } from "../components/ui/Badge"
@@ -30,6 +30,8 @@ export function SettingsPage() {
     },
   )
 
+  const kind = () => getKind(view().kind)
+  const kindLower = () => kind().label.toLowerCase()
   const root = () => isRoot(view().kind)
   const parent = () => views()[views().length - 2]
 
@@ -87,8 +89,10 @@ export function SettingsPage() {
   async function onLeave() {
     const yes = await confirm({
       title: `Leave ${view().name}?`,
-      description: "Your roles in this organization will be removed.",
-      confirmLabel: "Leave organization",
+      description: MANAGES_ROLES
+        ? `Your roles in this ${kindLower()} will be removed.`
+        : `Your membership in this ${kindLower()} will be removed.`,
+      confirmLabel: `Leave ${kindLower()}`,
       danger: true,
     })
     if (!yes) return
@@ -99,10 +103,8 @@ export function SettingsPage() {
   async function onDelete() {
     const yes = await confirm({
       title: `Delete ${view().name}?`,
-      description: root()
-        ? "Everything in this organization stops working until it is restored before the grace period ends."
-        : "Everything in this project stops working until it is restored before the grace period ends.",
-      confirmLabel: `Delete ${view().kind}`,
+      description: `Everything in this ${kindLower()} stops working until it is restored before the grace period ends.`,
+      confirmLabel: `Delete ${kindLower()}`,
       danger: true,
     })
     if (!yes) return
@@ -111,8 +113,8 @@ export function SettingsPage() {
   }
 
   const rolesSummary = () => {
-    const bindings = view().membership.bindings
-    if (bindings === undefined) return "managed by external authorizer"
+    const bindings = view().membership?.bindings
+    if (!MANAGES_ROLES || bindings === undefined) return "Managed by external authorizer"
     if (bindings.length === 0) return "none here"
     return bindings
       .map((b) => {
@@ -123,8 +125,8 @@ export function SettingsPage() {
   }
 
   const permissionsSummary = () => {
-    const perms = view().membership.permissions
-    if (perms === undefined) return "managed by external authorizer"
+    const perms = view().membership?.permissions
+    if (HAS_AUTHORIZER || !MANAGES_ROLES || perms === undefined) return "Managed by external authorizer"
     if (perms.includes("*")) return "every permission (*)"
     return perms.join(", ") || "none"
   }
@@ -140,7 +142,7 @@ export function SettingsPage() {
             <form onSubmit={onSave}>
               <Card>
                 <CardHead>
-                  <h2 class="text-sm font-semibold text-text capitalize">{view().kind}</h2>
+                  <h2 class="text-sm font-semibold text-text">{kind().label}</h2>
                 </CardHead>
                 <CardBody>
                   <Field name="node_name">
@@ -196,11 +198,17 @@ export function SettingsPage() {
           </CardHead>
           <CardBody>
             <dl class="grid gap-x-6 gap-y-2.5 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
-              <dt class="text-muted">Member ID</dt>
-              <dd class="flex items-center gap-1.5">
-                <code class="text-xs text-text break-all">{view().membership.member_id}</code>
-                <CopyButton value={view().membership.member_id} label="Member ID" />
-              </dd>
+              <Show when={view().membership}>
+                {(membership) => (
+                  <>
+                    <dt class="text-muted">Member ID</dt>
+                    <dd class="flex items-center gap-1.5">
+                      <code class="text-xs text-text break-all">{membership().member_id}</code>
+                      <CopyButton value={membership().member_id} label="Member ID" />
+                    </dd>
+                  </>
+                )}
+              </Show>
               <dt class="text-muted">Roles</dt>
               <dd class="text-text">{rolesSummary()}</dd>
               <dt class="text-muted">Permissions</dt>
@@ -210,7 +218,7 @@ export function SettingsPage() {
           <Show when={can.leave}>
             <CardFoot class="justify-end">
               <Button variant="danger" disabled={leaveMutation.isPending} onClick={() => void onLeave()}>
-                Leave organization
+                Leave {kindLower()}
               </Button>
             </CardFoot>
           </Show>
@@ -219,14 +227,14 @@ export function SettingsPage() {
         <Show when={can.remove}>
           <Card danger>
             <CardHead>
-              <h2 class="text-sm font-semibold text-danger">Delete {view().kind}</h2>
+              <h2 class="text-sm font-semibold text-danger">Delete {kindLower()}</h2>
             </CardHead>
             <CardBody>
               <p class="text-sm text-text-2">
                 Deletes <strong class="font-medium text-text">{view().name}</strong>
                 {root() ? " and everything in it" : ""}. It can be restored until the deployment&apos;s grace
                 period ends, from{" "}
-                {root() ? "Organizations" : `deleted ${getKind(view().kind).plural.toLowerCase()}`}; then it
+                {root() ? kind().plural : `deleted ${kind().plural.toLowerCase()}`}; then it
                 is purged.
               </p>
             </CardBody>

@@ -2,7 +2,7 @@ schema: 1
 name: solid-operator-console
 type: operator-console
 description: Vite + Solid 2 + TanStack console for your operators (nodes, members, bindings, audit)
-cli: ">=0.18.0"
+cli: ">=0.20.0"
 
 requires:
   operator: true

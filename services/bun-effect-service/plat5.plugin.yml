@@ -3,7 +3,7 @@ name: bun-effect-service
 type: service
 service_name: service
 description: Bare Bun + Effect domain service mounted at /<name> (use --as <name>)
-cli: ">=0.18.0"
+cli: ">=0.20.0"
 
 target: "[[.ServiceName]]"
 render:

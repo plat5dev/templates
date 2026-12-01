@@ -90,7 +90,7 @@ export function UserKeysPage() {
       <PageHead
         eyebrow="/user/keys"
         title="Personal API keys"
-        lede="Keys for scripts that act as you across your organizations. For narrower scope, use a service account."
+        lede="Keys for scripts that act as you across your organizations. For narrower scope, create an org-scoped member key or use a service account."
         actions={
           <Show when={can.create}>
             <Button

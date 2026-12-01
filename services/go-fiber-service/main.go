@@ -27,7 +27,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	serviceName := env("SERVICE_NAME", "service")
+	serviceName := env("SERVICE_NAME", "[[.ServiceName]]")
 	routePrefix := "/" + strings.Trim(env("ROUTE_PREFIX", "/"+serviceName), "/")
 	port := env("PORT", "3000")
 	internalPort := env("INTERNAL_PORT", "3001")

@@ -1,11 +1,15 @@
 import { Effect } from "effect";
 
-const serviceName = process.env.SERVICE_NAME ?? "service";
+const serviceName = process.env.SERVICE_NAME ?? "[[.ServiceName]]";
 const routePrefix = `/${(process.env.ROUTE_PREFIX ?? serviceName).replace(/^\/+|\/+$/g, "")}`;
 const port = Number(process.env.PORT ?? 3000);
 const internalPort = Number(process.env.INTERNAL_PORT ?? 3001);
 
-const routePattern = new RegExp(`^/[[.RootKind.Collection]]/([^/]+)${routePrefix}$`);
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const routePattern = new RegExp(`^/[[.RootKind.Collection]]/([^/]+)${escapeRegex(routePrefix)}$`);
 
 const program = Effect.sync(() => {
   Bun.serve({

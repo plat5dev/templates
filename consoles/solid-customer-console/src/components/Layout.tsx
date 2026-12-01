@@ -1,6 +1,6 @@
 import { Link, Outlet, useLocation } from "@tanstack/solid-router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
-import { chainFromPath, getKind, ROOT_KIND, ROOT_PATH, type Level } from "../api/tree"
+import { chainFromPath, getKind, MANAGES_ROLES, ROOT_KIND, ROOT_PATH, type Level } from "../api/tree"
 import { APP_NODE_PAGES } from "../appPages"
 import { useAuth } from "../auth/AuthContext"
 import { rememberScope } from "../org/lastScope"
@@ -106,7 +106,7 @@ function nodePages(level: Level): NavItem[] {
       icon: "settings",
       label: "Settings",
       group: "admin",
-      check: get(`${at}/membership`),
+      check: get(MANAGES_ROLES ? `${at}/membership` : at),
     },
   ]
 

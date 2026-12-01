@@ -105,7 +105,7 @@ export function UserPage(props: { tab?: UserTab }) {
     const yes = await confirm({
       title: "Delete this account?",
       description:
-        "The person is removed from every tree, and their personal keys and IdP links are permanently deleted.",
+        "The person is removed from every tree, and their personal keys, member keys across trees, and IdP links are permanently deleted.",
       confirmLabel: "Delete account",
       danger: true,
     })

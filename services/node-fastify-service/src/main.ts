@@ -1,6 +1,6 @@
 import Fastify from "fastify";
 
-const serviceName = process.env.SERVICE_NAME ?? "service";
+const serviceName = process.env.SERVICE_NAME ?? "[[.ServiceName]]";
 const routePrefix = `/${(process.env.ROUTE_PREFIX ?? serviceName).replace(/^\/+|\/+$/g, "")}`;
 const port = Number(process.env.PORT ?? 3000);
 const internalPort = Number(process.env.INTERNAL_PORT ?? 3001);

@@ -100,8 +100,12 @@ function saveTokens(tokens: TokenSet | null): void {
   sessionStorage.setItem(STORAGE_KEY, JSON.stringify(tokens))
 }
 
+let sessionGeneration = 0
+
 export function clearSession(): void {
+  sessionGeneration += 1
   refreshInflight = null
+  completeLoginInflight = null
   saveTokens(null)
   sessionStorage.removeItem(PKCE_KEY)
 }
@@ -281,12 +285,15 @@ export async function beginLogin(returnTo = "/"): Promise<void> {
   window.location.assign(url.toString())
 }
 
-/** One code exchange per page load. */
+/** One code exchange in flight at a time. */
 let completeLoginInflight: Promise<string> | null = null
 
 export function completeLogin(search: string): Promise<string> {
   if (!completeLoginInflight) {
-    completeLoginInflight = completeLoginOnce(search)
+    const p = completeLoginOnce(search).finally(() => {
+      if (completeLoginInflight === p) completeLoginInflight = null
+    })
+    completeLoginInflight = p
   }
   return completeLoginInflight
 }
@@ -342,21 +349,26 @@ function computeExpiresAt(expiresIn: number): number {
 let refreshInflight: Promise<TokenSet> | null = null
 
 async function refreshTokensOnce(refreshToken: string): Promise<TokenSet> {
+  const gen = sessionGeneration
   const { httpOptions } = issuerConfig()
   const { as } = await authorizationServer()
-  let res: Response
-  try {
-    res = await oauth.refreshTokenGrantRequest(as, client, clientAuth, refreshToken, httpOptions)
-  } catch {
-    clearSession()
-    throw new Error("Session expired — sign in again")
-  }
+  const res = await oauth.refreshTokenGrantRequest(as, client, clientAuth, refreshToken, httpOptions)
   let result: oauth.TokenEndpointResponse
   try {
     result = await oauth.processRefreshTokenResponse(as, client, res)
-  } catch {
-    clearSession()
-    throw new Error("Session expired — sign in again")
+  } catch (err: unknown) {
+    const isAuthRejection =
+      err instanceof oauth.ResponseBodyError ||
+      (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429)
+    if (isAuthRejection) {
+      if (gen === sessionGeneration) clearSession()
+      throw new Error("Session expired — sign in again", { cause: err })
+    }
+    throw err
+  }
+
+  if (gen !== sessionGeneration) {
+    throw new Error("Session cleared")
   }
 
   const expiresIn = result.expires_in ?? 3600

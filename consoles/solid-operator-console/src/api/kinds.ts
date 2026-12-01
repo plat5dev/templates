@@ -10,6 +10,9 @@ export const KINDS: Record<string, { parent: string | null; plural: string }> = 
 /** Whether Plat5 manages role bindings and roles (true whenever `roles` is configured in `plat5.yml`). */
 export const MANAGES_ROLES = [[.ManagesRoles]]
 
+/** Whether an external AuthZEN authorizer evaluates permissions (`authorizer:` in `plat5.yml`). */
+export const HAS_AUTHORIZER = [[.HasAuthorizer]]
+
 /** The kinds with no parent: the roots of trees. */
 export const rootKinds = Object.keys(KINDS).filter((k) => KINDS[k]!.parent === null)
 

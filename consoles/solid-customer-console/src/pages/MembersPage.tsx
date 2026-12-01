@@ -46,7 +46,7 @@ export function MembersPage() {
   const members = createMemo(() => (membersQuery.isSuccess ? membersQuery.data : []))
 
   const other = () =>
-    members().find((m) => m.type === "user" && m.id !== org().membership.member_id)
+    members().find((m) => m.type === "user" && m.id !== org().membership?.member_id)
   const anyMember = () => members()[0]
 
   const can = useRouteChecks(
@@ -186,7 +186,7 @@ export function MembersPage() {
                     <For each={filtered()}>
                       {(m) => {
                         const bot = m.type === "service_account"
-                        const me = m.id === org().membership.member_id
+                        const me = m.id === org().membership?.member_id
                         return (
                           <tr>
                             <td class="px-4 py-3">

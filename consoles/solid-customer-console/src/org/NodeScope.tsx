@@ -2,7 +2,7 @@ import { Link, Outlet } from "@tanstack/solid-router"
 import { useQuery, useQueryClient } from "@tanstack/solid-query"
 import { createEffect, createMemo, Match, Show, Switch, useContext } from "solid-js"
 import { queries, queryKeys } from "../api/queries"
-import { getKind, ROOT_KIND, ROOT_PATH, type KindName } from "../api/tree"
+import { getKind, MANAGES_ROLES, ROOT_KIND, ROOT_PATH, type KindName } from "../api/tree"
 import type { Node } from "../api/types"
 import { ErrorAlert } from "../components/ErrorAlert"
 import { LoadingState } from "../components/ui/Badge"
@@ -30,7 +30,10 @@ export function NodeScope(props: { kind: KindName; slug: string }) {
   const readable = createMemo(() => answers()[`read:${depth()}`])
   const mine = createMemo(() => answers()["list:0"])
 
-  const membershipQuery = useQuery(() => queries.membership(path()))
+  const membershipQuery = useQuery(() => ({
+    ...queries.membership(path()),
+    enabled: MANAGES_ROLES,
+  }))
   const nodeQuery = useQuery(() => ({
     ...queries.node(path()),
     enabled: readable() === true,
@@ -50,20 +53,21 @@ export function NodeScope(props: { kind: KindName; slug: string }) {
   const reload = async () => {
     const p = path()
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: queryKeys.membership(p) }),
+      MANAGES_ROLES ? queryClient.invalidateQueries({ queryKey: queryKeys.membership(p) }) : Promise.resolve(),
       readable() === true ? queryClient.invalidateQueries({ queryKey: queryKeys.node(p) }) : Promise.resolve(),
     ])
   }
 
   const view = createMemo<NodeView | null>(() => {
-    if (!membershipQuery.isSuccess) return null
+    const membership = MANAGES_ROLES && membershipQuery.isSuccess ? membershipQuery.data : null
+    if (MANAGES_ROLES && !membership) return null
     const node = nodeQuery.isSuccess ? nodeQuery.data : null
     return {
       kind: props.kind,
       slug: props.slug,
       path: path(),
       node,
-      membership: membershipQuery.data,
+      membership,
       name: node?.display_name ?? fallbackName() ?? props.slug,
       reload,
     }
@@ -83,7 +87,7 @@ export function NodeScope(props: { kind: KindName; slug: string }) {
   )
 
   const loadError = createMemo(() => {
-    if (membershipQuery.isError) return membershipQuery.error
+    if (MANAGES_ROLES && membershipQuery.isError) return membershipQuery.error
     if (nodeQuery.isError) return nodeQuery.error
     return null
   })

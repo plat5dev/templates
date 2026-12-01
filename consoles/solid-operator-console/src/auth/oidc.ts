@@ -148,7 +148,7 @@ function accessTokenClaims(token: string): Record<string, unknown> {
   }
 }
 
-// A claim at the top level, else under properties (Plat5 Auth's subject properties).
+// A claim at the top level, else nested under a properties object (for IdPs that wrap subject attributes).
 function stringClaim(claims: Record<string, unknown>, name: string): string | null {
   const top = claims[name]
   if (typeof top === "string") return top

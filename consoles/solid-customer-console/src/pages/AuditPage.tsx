@@ -34,7 +34,7 @@ export function AuditPage() {
   function actor(e: AuditEvent): string {
     const id = e.actor.member_id
     if (!id) return "Someone"
-    if (id === view().membership.member_id) return "You"
+    if (id === view().membership?.member_id) return "You"
     const m = actors().get(id)
     return m ? memberName(m) : id
   }

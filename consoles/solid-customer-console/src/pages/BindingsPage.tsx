@@ -115,7 +115,7 @@ export function BindingsPage() {
       .filter((m) => m.status === "active")
       .map((m) => ({
         value: m.id,
-        label: `${memberName(m)}${m.id === view().membership.member_id ? " (you)" : ""}`,
+        label: `${memberName(m)}${m.id === view().membership?.member_id ? " (you)" : ""}`,
         type: m.type,
       }))
   })
@@ -170,7 +170,7 @@ export function BindingsPage() {
   }
 
   async function onRemove(b: Binding) {
-    const who = b.member_id === view().membership.member_id ? "your" : `${bindingLabel(b)}'s`
+    const who = b.member_id === view().membership?.member_id ? "your" : `${bindingLabel(b)}'s`
     const yes = await confirm({
       title: `Remove ${who} ${b.role} role?`,
       description: `They keep their membership in ${root().name} but lose this role's permissions.`,
@@ -225,7 +225,7 @@ export function BindingsPage() {
                   const resolved = () => (b.member_id !== null ? bindingMembers().get(b.member_id) : undefined)
                   const bot = () => resolved()?.type === "service_account"
                   const label = () => bindingLabel(b)
-                  const mine = b.member_id !== null && b.member_id === view().membership.member_id
+                  const mine = b.member_id !== null && b.member_id === view().membership?.member_id
                   const subjectId = b.member_id ?? b.group_id ?? ""
                   return (
                     <tr>

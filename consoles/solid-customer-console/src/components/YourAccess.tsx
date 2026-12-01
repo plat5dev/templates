@@ -2,10 +2,10 @@ import { For, Show } from "solid-js"
 import type { Membership } from "../api/types"
 import { Badge } from "./ui/Badge"
 
-/** The caller's roles on the node in view, from `GET …/membership`. */
-export function YourAccess(props: { membership: Membership }) {
-  const external = () => props.membership.bindings === undefined
-  const roles = () => [...new Set((props.membership.bindings ?? []).map((b) => b.role))]
+/** The caller's roles on the node in view, from `GET …/membership` (null when external authorizer only). */
+export function YourAccess(props: { membership: Membership | null }) {
+  const external = () => props.membership === null || props.membership.bindings === undefined
+  const roles = () => [...new Set((props.membership?.bindings ?? []).map((b) => b.role))]
 
   return (
     <span class="inline-flex flex-wrap items-center gap-1.5 align-middle">

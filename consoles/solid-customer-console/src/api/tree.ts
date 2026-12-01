@@ -24,6 +24,9 @@ export type Kind = {
 /** Whether Plat5 manages role bindings and roles (true whenever `roles` is configured in `plat5.yml`). */
 export const MANAGES_ROLES = [[.ManagesRoles]]
 
+/** Whether an external AuthZEN authorizer evaluates permissions (`authorizer:` in `plat5.yml`). */
+export const HAS_AUTHORIZER = [[.HasAuthorizer]]
+
 /**
  * The deployment's kinds, rendered from `plat5.yml`, and how this console shows each.
  * Console paths mirror the gateway's paths, by slug.
@@ -79,10 +82,17 @@ export function nodeHome(node: Node): string {
   return `${nodePath(node)}/${getKind(node.kind).home}`
 }
 
-/** Gateway GET path that gates opening a node's home page (`settings` is client-only, gated by `/membership`). */
+/**
+ * Gateway GET path that gates opening a node's home page.
+ * `settings` is client-only: gated by `/membership` when Plat5 manages roles,
+ * otherwise by reading the node itself (`GET ${path}`).
+ */
 export function nodeHomeCheck(path: string, kind: KindName): string {
   const home = getKind(kind).home
-  return `${path}/${home === "settings" ? "membership" : home}`
+  if (home === "settings") {
+    return MANAGES_ROLES ? `${path}/membership` : path
+  }
+  return `${path}/${home}`
 }
 
 /** A node a path names: its kind, slug and path. */
