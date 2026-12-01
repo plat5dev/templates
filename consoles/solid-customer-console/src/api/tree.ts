@@ -21,7 +21,7 @@ export type Kind = {
   bindings: boolean
 }
 
-/** Whether Plat5 manages role bindings and roles (true in built-in RBAC and hybrid AuthZEN modes). */
+/** Whether Plat5 manages role bindings and roles (true whenever `roles` is configured in `plat5.yml`). */
 export const MANAGES_ROLES = [[.ManagesRoles]]
 
 /**

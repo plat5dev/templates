@@ -7,7 +7,7 @@ export const KINDS: Record<string, { parent: string | null; plural: string }> = 
 [[- end]]
 }
 
-/** Whether Plat5 manages role bindings and roles (true in built-in RBAC and hybrid AuthZEN modes). */
+/** Whether Plat5 manages role bindings and roles (true whenever `roles` is configured in `plat5.yml`). */
 export const MANAGES_ROLES = [[.ManagesRoles]]
 
 /** The kinds with no parent: the roots of trees. */
