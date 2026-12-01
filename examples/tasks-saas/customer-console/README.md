@@ -2,7 +2,7 @@
 
 A starter customer console for Plat5 API projects. It talks to Plat5 through the **gateway** and signs in with **Plat5 Auth** (browser OAuth/PKCE): profile, personal API keys, organizations and projects, members, access bindings, invite links, service accounts and keys, audit logs, and tasks.
 
-The tasks API plugins (`go-fiber-tasks-api`, `node-fastify-tasks-api`, `bun-effect-tasks-api`) all implement the same API (tasks inside a project, and `/user/profile`), so this console works with any of them out of the box (and can be adapted to any Plat5 API such as `go-topaz-documents-api`). Fork it, rebrand it, and replace the starter domain pages with your own.
+This console pairs with the example tasks API in `../api` (tasks inside a project and `/user/profile`), and can be adapted to any Plat5 API (such as `examples/topaz-documents`). Fork it, rebrand it, and replace the starter domain pages with your own — or start from the general-purpose `solid-customer-console` template.
 
 Stack: **Vite 8 · Solid 2 · TanStack Router · TanStack Query · `@ui-sdk/solid` · Tailwind CSS v4 · TypeScript**
 
@@ -57,6 +57,7 @@ The `Dockerfile` builds a static SPA served by nginx on `:8080` (`docker build -
 | `AUTH_CLIENT_ID` | `VITE_AUTH_CLIENT_ID` | `plat5` |
 | `AUTH_REDIRECT_URI` | `VITE_AUTH_REDIRECT_URI` | `{window.location.origin}/callback` |
 | `AUTH_AUDIENCE` | `VITE_AUTH_AUDIENCE` | (unset) |
+| `AUTH_SCOPES` | `VITE_AUTH_SCOPES` | `openid profile email` |
 | `AUTH_SUBJECT_CLAIM` | `VITE_AUTH_SUBJECT_CLAIM` | `sub` |
 
 ## Quality checks
@@ -68,4 +69,4 @@ bun run build
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](../../../LICENSE).

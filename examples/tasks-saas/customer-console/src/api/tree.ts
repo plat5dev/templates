@@ -77,6 +77,12 @@ export function nodeHome(node: Node): string {
   return `${nodePath(node)}/${getKind(node.kind).home}`
 }
 
+/** Gateway GET path that gates opening a node's home page (`settings` is client-only, gated by `/membership`). */
+export function nodeHomeCheck(path: string, kind: string): string {
+  const home = getKind(kind).home
+  return `${path}/${home === "settings" ? "membership" : home}`
+}
+
 /** A node a path names: its kind, slug and path. */
 export type Level = { kind: KindName; slug: string; path: string }
 

@@ -1,9 +1,10 @@
 import { Link, useNavigate } from "@tanstack/solid-router"
-import { Match, onSettled, Switch } from "solid-js"
+import { createSignal, Match, onSettled, Switch } from "solid-js"
 import { api } from "../api/endpoints"
 import { nodeHome } from "../api/tree"
 import { appName } from "../appName"
 import { useAuth } from "../auth/AuthContext"
+import { ErrorAlert } from "../components/ErrorAlert"
 import { LoadingState } from "../components/ui/Badge"
 import { Button, buttonClass } from "../components/ui/Button"
 import { forgetScope, lastScope } from "../org/lastScope"
@@ -11,6 +12,7 @@ import { forgetScope, lastScope } from "../org/lastScope"
 /** `/`: signed out, the app hero; signed in, the last readable scope else `/orgs`. */
 export function HomePage() {
   const { ready, authenticated, login } = useAuth()
+  const [error, setError] = createSignal<unknown>(null)
 
   return (
     <Switch>
@@ -29,8 +31,16 @@ export function HomePage() {
           <p class="max-w-xl text-base text-text-2">
             Sign in, pick an organization, and work on its projects with your team.
           </p>
+          <ErrorAlert error={error()} onDismiss={() => setError(null)} />
           <div class="flex flex-wrap items-center gap-3 pt-2">
-            <Button variant="primary" size="lg" onClick={() => void login("/")}>
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={() => {
+                setError(null)
+                void login("/").catch((e: unknown) => setError(e))
+              }}
+            >
               Sign in
             </Button>
             <Link to="/learn" class={buttonClass("ghost", "lg")}>

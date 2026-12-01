@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from
 import { hasCode } from "../api/client"
 import { api } from "../api/endpoints"
 import { queries, queryKeys } from "../api/queries"
-import { getKind, nodeHome, nodePath, type KindName } from "../api/tree"
+import { getKind, nodeHome, nodeHomeCheck, nodePath, type KindName } from "../api/tree"
 import type { Node } from "../api/types"
 import { ErrorAlert } from "../components/ErrorAlert"
 import { Icon } from "../components/icons"
@@ -65,7 +65,10 @@ export function ChildrenPage(props: { kind: KindName }) {
         create: { method: "POST", path: `${parent().path}/${meta().collection}` },
         restore: firstDeleted ? { method: "POST", path: `${nodePath(firstDeleted)}/restore` } : null,
         ...Object.fromEntries(
-          children().map((c) => [`open:${c.id}`, { method: "GET", path: nodeHome(c) } as const]),
+          children().map((c) => [
+            `open:${c.id}`,
+            { method: "GET", path: nodeHomeCheck(nodePath(c), c.kind) } as const,
+          ]),
         ),
       }
     },

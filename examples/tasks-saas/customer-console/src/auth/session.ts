@@ -62,11 +62,14 @@ async function discoverAs(algorithm: "oidc" | "oauth2"): Promise<Discovered> {
 async function discover(): Promise<Discovered> {
   try {
     return await discoverAs("oidc")
-  } catch (err) {
+  } catch (oidcErr) {
     try {
       return await discoverAs("oauth2")
-    } catch {
-      throw err
+    } catch (oauth2Err) {
+      const msg = (e: unknown) => (e instanceof Error ? e.message : String(e))
+      throw new Error(`IdP discovery failed (oidc: ${msg(oidcErr)}; oauth2: ${msg(oauth2Err)})`, {
+        cause: oauth2Err,
+      })
     }
   }
 }
@@ -98,6 +101,7 @@ function saveTokens(tokens: TokenSet | null): void {
 }
 
 export function clearSession(): void {
+  refreshInflight = null
   saveTokens(null)
   sessionStorage.removeItem(PKCE_KEY)
 }
@@ -311,25 +315,33 @@ async function completeLoginOnce(search: string): Promise<string> {
     httpOptions,
   )
 
+  const expectIdToken = oidc && config.authScopes.split(/\s+/).includes("openid")
   const result = await oauth.processAuthorizationCodeResponse(
     as,
     client,
     res,
-    oidc ? { expectedNonce: pkce.nonce, requireIdToken: true } : undefined,
+    expectIdToken ? { expectedNonce: pkce.nonce, requireIdToken: true } : undefined,
   )
 
   const expiresIn = result.expires_in ?? 3600
   saveTokens({
     access_token: result.access_token,
     refresh_token: result.refresh_token,
-    expires_at: Date.now() + expiresIn * 1000 - 30_000,
+    expires_at: computeExpiresAt(expiresIn),
   })
   sessionStorage.removeItem(PKCE_KEY)
 
   return pkce.returnTo || "/"
 }
 
-async function refreshTokens(refreshToken: string): Promise<TokenSet> {
+function computeExpiresAt(expiresIn: number): number {
+  const bufferMs = expiresIn > 60 ? 30_000 : Math.floor((expiresIn * 1000) / 4)
+  return Date.now() + expiresIn * 1000 - bufferMs
+}
+
+let refreshInflight: Promise<TokenSet> | null = null
+
+async function refreshTokensOnce(refreshToken: string): Promise<TokenSet> {
   const { httpOptions } = issuerConfig()
   const { as } = await authorizationServer()
   let res: Response
@@ -351,10 +363,20 @@ async function refreshTokens(refreshToken: string): Promise<TokenSet> {
   const tokens: TokenSet = {
     access_token: result.access_token,
     refresh_token: result.refresh_token ?? refreshToken,
-    expires_at: Date.now() + expiresIn * 1000 - 30_000,
+    expires_at: computeExpiresAt(expiresIn),
   }
   saveTokens(tokens)
   return tokens
+}
+
+function refreshTokens(refreshToken: string): Promise<TokenSet> {
+  if (!refreshInflight) {
+    const p = refreshTokensOnce(refreshToken).finally(() => {
+      if (refreshInflight === p) refreshInflight = null
+    })
+    refreshInflight = p
+  }
+  return refreshInflight
 }
 
 export async function getAccessToken(): Promise<string | null> {

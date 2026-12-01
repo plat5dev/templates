@@ -95,7 +95,8 @@ export function LoginPage() {
       })()
       return
     }
-    void login(pendingInvite() ? "/orgs" : from())
+    setError(null)
+    void login(pendingInvite() ? "/orgs" : from()).catch((e: unknown) => setError(e))
   }
 
   return (

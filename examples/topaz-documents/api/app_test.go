@@ -237,14 +237,15 @@ func TestDocumentsAndSharesLifecycle(t *testing.T) {
 	}
 
 	// 2. Share with bob as viewer.
-	req = httptest.NewRequest(http.MethodPost, "/projects/proj-1/documents/"+doc.ID+"/shares", strings.NewReader(`{"member_id":"mem-bob","relation":"viewer"}`))
+	bobMemberID := newID()
+	req = httptest.NewRequest(http.MethodPost, "/projects/proj-1/documents/"+doc.ID+"/shares", strings.NewReader(`{"member_id":"`+bobMemberID+`","relation":"viewer"}`))
 	req.Header.Set("Content-Type", "application/json")
 	res, err = app.Test(req)
 	if err != nil || res.StatusCode != http.StatusCreated {
 		t.Fatalf("create share: %v %d", err, res.StatusCode)
 	}
 	if !topaz.hasRelation(topazRelation{
-		ObjectType: "document", ObjectID: docResID, Relation: "viewer", SubjectType: "member", SubjectID: "mem-bob",
+		ObjectType: "document", ObjectID: docResID, Relation: "viewer", SubjectType: "member", SubjectID: bobMemberID,
 	}) {
 		t.Fatalf("viewer share missing in Topaz: %v", topaz.rels)
 	}
@@ -272,13 +273,13 @@ func TestDocumentsAndSharesLifecycle(t *testing.T) {
 	}
 
 	// 5. Revoke bob's share.
-	req = httptest.NewRequest(http.MethodDelete, "/projects/proj-1/documents/"+doc.ID+"/shares/mem-bob?relation=viewer", nil)
+	req = httptest.NewRequest(http.MethodDelete, "/projects/proj-1/documents/"+doc.ID+"/shares/"+bobMemberID+"?relation=viewer", nil)
 	res, err = app.Test(req)
 	if err != nil || res.StatusCode != http.StatusNoContent {
 		t.Fatalf("delete share: %v %d", err, res.StatusCode)
 	}
 	if topaz.hasRelation(topazRelation{
-		ObjectType: "document", ObjectID: docResID, Relation: "viewer", SubjectType: "member", SubjectID: "mem-bob",
+		ObjectType: "document", ObjectID: docResID, Relation: "viewer", SubjectType: "member", SubjectID: bobMemberID,
 	}) {
 		t.Fatalf("expected bob share deleted from Topaz")
 	}
@@ -314,7 +315,7 @@ func TestDocumentsAndSharesLifecycle(t *testing.T) {
 func TestSyncManifest(t *testing.T) {
 	topaz := newFakeTopaz(t)
 	tc := newTopazClient(topaz.srv.URL, "")
-	if err := syncManifestWithRetry(context.Background(), tc, "topaz/manifest.yaml"); err != nil {
+	if err := syncManifestWithRetry(context.Background(), tc, "../authorizer/manifest.yaml"); err != nil {
 		t.Fatalf("sync manifest: %v", err)
 	}
 	if !bytes.Contains([]byte(topaz.manifest), []byte("docs_read")) {

@@ -36,7 +36,7 @@ func run() error {
 	identityInternalURL := os.Getenv("IDENTITY_INTERNAL_URL")
 	topazURL := env("TOPAZ_DIRECTORY_URL", "http://topaz:9393")
 	topazAPIKey := os.Getenv("TOPAZ_API_KEY")
-	manifestPath := env("TOPAZ_MANIFEST_PATH", "./topaz/manifest.yaml")
+	manifestPath := os.Getenv("TOPAZ_MANIFEST_PATH")
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

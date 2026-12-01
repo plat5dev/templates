@@ -3,6 +3,7 @@ import { createContext, createEffect, createMemo, createStore, useContext, type 
 import { ApiError } from "../api/client"
 import { api } from "../api/endpoints"
 import { useAuth } from "../auth/AuthContext"
+import { toast } from "../components/ui/overlays"
 import { ScopeContext } from "./nodeView"
 
 /** The verbs a route takes. */
@@ -153,7 +154,9 @@ export function useRouteChecks<K extends string>(
         (e: unknown) => {
           if (e instanceof ApiError && e.status === 401) {
             logout()
-            void login(sig.here)
+            void login(sig.here).catch((err: unknown) => {
+              toast.error(err instanceof Error ? err.message : String(err))
+            })
           }
         },
       )

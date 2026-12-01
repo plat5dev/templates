@@ -19,9 +19,8 @@ services:
       IDENTITY_URL: http://identity:3000
       # Identity's internal port (used for the lifecycle log).
       IDENTITY_INTERNAL_URL: http://identity:3001
-      # Topaz Directory v3 REST API (manifest sync + relation writes/deletes).
+      # Topaz Directory v3 REST API (relation writes/deletes; authorizer/topaz-manifest syncs the manifest).
       TOPAZ_DIRECTORY_URL: http://topaz:9393
-      TOPAZ_MANIFEST_PATH: /app/topaz/manifest.yaml
       # Where to send traces and metrics. plat5 start sets it when observability is on.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}

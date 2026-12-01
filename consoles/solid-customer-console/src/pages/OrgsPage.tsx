@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from
 import { hasCode } from "../api/client"
 import { api } from "../api/endpoints"
 import { queries, queryKeys } from "../api/queries"
-import { getKind, nodeHome, nodePath, ROOT_KIND, ROOT_PATH } from "../api/tree"
+import { getKind, nodeHome, nodeHomeCheck, nodePath, ROOT_KIND, ROOT_PATH } from "../api/tree"
 import type { Node } from "../api/types"
 import { ErrorAlert } from "../components/ErrorAlert"
 import { Icon } from "../components/icons"
@@ -67,7 +67,7 @@ export function OrgsPage() {
         ...Object.fromEntries(
           [...orgs(), ...sharedNodes()].map((n) => [
             `open:${n.id}`,
-            { method: "GET", path: nodeHome(n) } as const,
+            { method: "GET", path: nodeHomeCheck(nodePath(n), n.kind) } as const,
           ]),
         ),
       }

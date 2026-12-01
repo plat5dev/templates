@@ -4,7 +4,7 @@ Official starter **templates** and standalone runnable **examples** for the [Pla
 
 ## Service Templates (`type: service`, multi-instance via `--as <name>`)
 
-Domain-free skeletons with health checks, OTLP hooks, and a clean `/<service>` route adapted to your `plat5.yml` root kind — ideal for adding independent domain services (`orders`, `billing`, `notifications`, …).
+Domain-free skeletons with readiness health checks and a clean `/<service>` route adapted to your `plat5.yml` root kind — ideal for adding independent domain services (`orders`, `billing`, `notifications`, …).
 
 | Path | Stack | Notes |
 |------|-------|-------|

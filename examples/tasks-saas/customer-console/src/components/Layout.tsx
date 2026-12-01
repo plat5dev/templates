@@ -13,6 +13,7 @@ import { ProfileMenu } from "./ProfileMenu"
 import { ScopeBar } from "./ScopeBar"
 import { Button } from "./ui/Button"
 import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from "./ui/Drawer"
+import { toast } from "./ui/overlays"
 import { SegmentedControl, SegmentedControlItem } from "./ui/SegmentedControl"
 import { Wordmark } from "./Wordmark"
 
@@ -59,7 +60,7 @@ function nodePages(level: Level): NavItem[] {
       group: "admin",
       check: get(`${at}/members`),
     },
-    {
+    k.bindings && {
       key: "bindings",
       to: `${at}/bindings`,
       icon: "access",
@@ -238,7 +239,16 @@ export function Layout() {
             <Show
               when={authenticated()}
               fallback={
-                <Button variant="primary" size="sm" block onClick={() => void login("/")}>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  block
+                  onClick={() =>
+                    void login("/").catch((e: unknown) => {
+                      toast.error(e instanceof Error ? e.message : String(e))
+                    })
+                  }
+                >
                   Sign in
                 </Button>
               }

@@ -91,4 +91,4 @@ bun run build:runtime
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](../../../LICENSE).

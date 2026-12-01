@@ -6,65 +6,121 @@ on:
   pull_request:
 
 jobs:
-  go-services:
+  go-examples:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir:
+          - examples/tasks-saas/api
+          - examples/topaz-documents/api
+          - examples/enterprise-sso/service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ matrix.dir }}/go.mod
+          cache-dependency-path: "**/go.sum"
+      - name: Vet and test ${{ matrix.dir }}
+        working-directory: ${{ matrix.dir }}
+        run: |
+          if [ ! -f go.sum ]; then
+            go mod tidy
+          fi
+          go vet ./...
+          go test ./...
+
+  go-service-templates:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         dir:
           - services/go-fiber-service
-          - services/go-fiber-tasks-api
-          - services/go-topaz-documents-api
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: ${{ matrix.dir }}/go.mod
-          cache-dependency-path: ${{ matrix.dir }}/go.sum
-      - name: Test and build ${{ matrix.dir }}
-        working-directory: ${{ matrix.dir }}
+          cache: false
+      - name: Render, vet, and test ${{ matrix.dir }}
         run: |
+          dest="$(mktemp -d)"
+          go run .github/scripts/render-template.go -src "${{ matrix.dir }}" -dst "$dest"
+          cd "$dest"
+          go mod tidy
           go vet ./...
           go test ./...
 
-  bun-services:
+  bun-service-templates:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         dir:
           - services/bun-effect-service
-          - services/bun-effect-tasks-api
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
       - uses: oven-sh/setup-bun@v2
-      - name: Install and check ${{ matrix.dir }}
-        working-directory: ${{ matrix.dir }}
+      - name: Render, install, and check ${{ matrix.dir }}
         run: |
+          dest="$(mktemp -d)"
+          go run .github/scripts/render-template.go -src "${{ matrix.dir }}" -dst "$dest"
+          cd "$dest"
           bun install
-          if bun run --silent test 2>/dev/null; then true; else bun x tsc --noEmit; fi
+          bun run check
 
-  node-services:
+  node-service-templates:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         dir:
           - services/node-fastify-service
-          - services/node-fastify-tasks-api
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - name: Install and check ${{ matrix.dir }}
+          node-version: 26
+      - name: Render, install, and check ${{ matrix.dir }}
+        run: |
+          dest="$(mktemp -d)"
+          go run .github/scripts/render-template.go -src "${{ matrix.dir }}" -dst "$dest"
+          cd "$dest"
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          npm run check
+
+  console-examples:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir:
+          - examples/tasks-saas/customer-console
+          - examples/tasks-saas/operator-console
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Install, lint, and build ${{ matrix.dir }}
         working-directory: ${{ matrix.dir }}
         run: |
-          npm ci || npm install
-          npm run build --if-present
-          npm test --if-present
+          bun install --frozen-lockfile
+          bun run lint
+          if grep -q '"build:runtime"' package.json; then
+            bun run build:runtime
+          else
+            bun run build
+          fi
 
-  consoles:
+  console-templates:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -72,12 +128,25 @@ jobs:
         dir:
           - consoles/solid-customer-console
           - consoles/solid-operator-console
+        manages_roles:
+          - true
+          - false
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
       - uses: oven-sh/setup-bun@v2
-      - name: Install, lint, and build ${{ matrix.dir }}
-        working-directory: ${{ matrix.dir }}
+      - name: Render, install, lint, and build ${{ matrix.dir }} (manages_roles=${{ matrix.manages_roles }})
         run: |
-          bun install
+          dest="$(mktemp -d)"
+          go run .github/scripts/render-template.go -src "${{ matrix.dir }}" -dst "$dest" -manages-roles=${{ matrix.manages_roles }}
+          cd "$dest"
+          bun install --frozen-lockfile
           bun run lint
-          bun run build
+          if grep -q '"build:runtime"' package.json; then
+            bun run build:runtime
+          else
+            bun run build
+          fi

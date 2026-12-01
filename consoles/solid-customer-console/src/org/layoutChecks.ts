@@ -1,4 +1,4 @@
-import { getKind, isRoot, type Level } from "../api/tree"
+import { getKind, isRoot, nodeHomeCheck, type Level } from "../api/tree"
 import type { RouteCheck } from "./routeChecks"
 
 // The requests the layout's links lead to, beside the sidebar's (`nodePages` in
@@ -22,7 +22,7 @@ export function scopeChecks(chain: Level[]): Record<string, RouteCheck> {
   chain.forEach((level, i) => {
     const list = listPath(chain, i)
     out[`read:${i}`] = { method: "GET", path: level.path }
-    out[`overview:${i}`] = { method: "GET", path: `${level.path}/${getKind(level.kind).home}` }
+    out[`overview:${i}`] = { method: "GET", path: nodeHomeCheck(level.path, level.kind) }
     out[`list:${i}`] = { method: "GET", path: isRoot(level.kind) ? "/user/nodes" : list }
     out[`create:${i}`] = { method: "POST", path: list }
   })

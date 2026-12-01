@@ -95,7 +95,8 @@ export function LoginPage() {
       })()
       return
     }
-    void login(pendingInvite() ? ROOT_PATH : from())
+    setError(null)
+    void login(pendingInvite() ? ROOT_PATH : from()).catch((e: unknown) => setError(e))
   }
 
   return (
