@@ -1,9 +1,9 @@
 # How plat5 start runs this project on your machine.
 project_id: topaz-documents
-cli: ">=0.20.0"
+cli: ">=0.21.0"
 versions:
-  plat5: v0.21.1
-  auth: v0.5.1
+  plat5: v0.22.0
+  auth: v0.6.0
 modules:
   auth: true
   operator: false

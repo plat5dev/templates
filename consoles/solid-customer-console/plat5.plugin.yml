@@ -2,7 +2,7 @@ schema: 1
 name: solid-customer-console
 type: customer-console
 description: Vite + Solid 2 + TanStack starter console for your customers (sign-in, hierarchy, members, keys, audit)
-cli: ">=0.20.0"
+cli: ">=0.21.0"
 
 target: customer-console
 render:

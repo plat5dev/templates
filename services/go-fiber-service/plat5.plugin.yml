@@ -3,7 +3,7 @@ name: go-fiber-service
 type: service
 service_name: service
 description: Bare Go + Fiber domain service mounted at /<name> (use --as <name>)
-cli: ">=0.20.0"
+cli: ">=0.21.0"
 
 target: "[[.ServiceName]]"
 render:

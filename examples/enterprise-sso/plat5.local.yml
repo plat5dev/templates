@@ -1,9 +1,9 @@
 # How plat5 start runs this project on your machine.
 project_id: enterprise-sso
-cli: ">=0.20.0"
+cli: ">=0.21.0"
 versions:
-  plat5: v0.21.1
-  operator: v0.11.1
+  plat5: v0.22.0
+  operator: v0.12.0
 modules:
   auth: false
   operator: true
