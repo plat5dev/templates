@@ -4,7 +4,7 @@ import type { Outcome } from "../api/audit"
 import type { BadgeVariant } from "./ui/Badge"
 
 export const METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] as const
-export const OUTCOMES: Outcome[] = ["pending", "rejected", "responded", "no_response"]
+export const OUTCOMES: Outcome[] = ["pending", "rejected", "responded", "no_response", "recorded"]
 
 /** Maps an audit event outcome (+ optional HTTP status) to a badge variant. */
 export function outcomeVariant(outcome: Outcome, status?: number | null): BadgeVariant {

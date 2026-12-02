@@ -2,7 +2,7 @@ import { For, Show } from "solid-js"
 import type { Membership } from "../api/types"
 import { Badge } from "./ui/Badge"
 
-/** The caller's roles on the node in view, from `GET …/membership` (null when external authorizer only). */
+/** The caller's roles on the node in view, from `GET …/membership/bindings` (null or no bindings when external authorizer only). */
 export function YourAccess(props: { membership: Membership | null }) {
   const external = () => props.membership === null || props.membership.bindings === undefined
   const roles = () => [...new Set((props.membership?.bindings ?? []).map((b) => b.role))]

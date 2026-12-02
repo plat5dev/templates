@@ -2,6 +2,7 @@ defaults:
   rate_limit:
     - standard
 deletion_grace: 30d
+permission_separator: "_"
 kinds:
   organization:
     list_permission: organization_read
@@ -21,7 +22,7 @@ reserved_slugs:
   - admin
 authorizer:
   mode: authzen
+identity: true
+audit: true
 services:
-  - services/identity.yml
-  - services/audit.yml
   - services/api.yml

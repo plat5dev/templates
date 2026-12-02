@@ -1,14 +1,14 @@
 # Operator gateway config (https://github.com/plat5dev/operator/blob/master/docs/reference/config.md).
-control_plane:
-  url: http://control-plane:5003
-
 services:
   identity:
     url: http://identity:3000
+    internal_url: http://identity:3001
   audit:
     url: http://audit:3002
+    internal_url: http://audit:3003
   operator-audit:
     url: http://operator-audit:5005
+    internal_url: http://operator-audit:8005
 
 authorizer:
   mode: disabled

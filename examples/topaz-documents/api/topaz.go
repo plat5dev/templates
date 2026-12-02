@@ -96,6 +96,92 @@ func (c *topazClient) ListRelations(ctx context.Context, objType, objID string) 
 	return resp.Results, nil
 }
 
+const maxAuthzenBatch = 100
+
+type authzenSubject struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
+}
+
+type authzenAction struct {
+	Name string `json:"name"`
+}
+
+type authzenResource struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
+}
+
+type authzenEvalItem struct {
+	Subject  authzenSubject  `json:"subject"`
+	Action   authzenAction   `json:"action"`
+	Resource authzenResource `json:"resource"`
+}
+
+// EvaluateBatch checks action on each resourceID for memberID via Topaz's
+// OpenID AuthZEN 1.0 HTTP API (:9393) and returns one boolean decision per ID.
+func (c *topazClient) EvaluateBatch(ctx context.Context, memberID, action, resourceType string, resourceIDs []string) ([]bool, error) {
+	if len(resourceIDs) == 0 {
+		return nil, nil
+	}
+	subj := authzenSubject{Type: "member", ID: memberID}
+	act := authzenAction{Name: action}
+
+	if len(resourceIDs) == 1 {
+		body, err := json.Marshal(authzenEvalItem{
+			Subject:  subj,
+			Action:   act,
+			Resource: authzenResource{Type: resourceType, ID: resourceIDs[0]},
+		})
+		if err != nil {
+			return nil, err
+		}
+		var resp struct {
+			Decision bool `json:"decision"`
+		}
+		if err := c.do(ctx, http.MethodPost, "/access/v1/evaluation", "application/json", body, &resp); err != nil {
+			return nil, err
+		}
+		return []bool{resp.Decision}, nil
+	}
+
+	out := make([]bool, 0, len(resourceIDs))
+	for start := 0; start < len(resourceIDs); start += maxAuthzenBatch {
+		end := min(start+maxAuthzenBatch, len(resourceIDs))
+		chunk := resourceIDs[start:end]
+		items := make([]authzenEvalItem, len(chunk))
+		for i, id := range chunk {
+			items[i] = authzenEvalItem{
+				Subject:  subj,
+				Action:   act,
+				Resource: authzenResource{Type: resourceType, ID: id},
+			}
+		}
+		body, err := json.Marshal(map[string]any{
+			"options":     map[string]string{"evaluations_semantic": "execute_all"},
+			"evaluations": items,
+		})
+		if err != nil {
+			return nil, err
+		}
+		var resp struct {
+			Evaluations []struct {
+				Decision bool `json:"decision"`
+			} `json:"evaluations"`
+		}
+		if err := c.do(ctx, http.MethodPost, "/access/v1/evaluations", "application/json", body, &resp); err != nil {
+			return nil, err
+		}
+		if len(resp.Evaluations) != len(chunk) {
+			return nil, fmt.Errorf("topaz evaluations length mismatch: got %d, want %d", len(resp.Evaluations), len(chunk))
+		}
+		for _, ev := range resp.Evaluations {
+			out = append(out, ev.Decision)
+		}
+	}
+	return out, nil
+}
+
 func (c *topazClient) do(ctx context.Context, method, path, contentType string, body []byte, out any) error {
 	var r io.Reader
 	if len(body) > 0 {

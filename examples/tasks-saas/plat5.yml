@@ -51,7 +51,7 @@ roles:
       - member
     permissions:
       - project:read
+identity: true
+audit: true
 services:
-  - services/identity.yml
-  - services/audit.yml
   - services/api.yml

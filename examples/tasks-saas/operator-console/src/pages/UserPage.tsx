@@ -139,6 +139,7 @@ export function UserPage(props: { tab?: UserTab }) {
             </Show>
           </span>
         }
+        lede={userQuery.isSuccess && userQuery.data.email ? userQuery.data.email : undefined}
         actions={
           <Show when={userQuery.isSuccess}>
             {(() => {

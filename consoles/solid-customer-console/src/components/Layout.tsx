@@ -106,7 +106,7 @@ function nodePages(level: Level): NavItem[] {
       icon: "settings",
       label: "Settings",
       group: "admin",
-      check: get(MANAGES_ROLES ? `${at}/membership` : at),
+      check: get(k.parent === null ? `${at}/membership` : MANAGES_ROLES ? `${at}/membership/bindings` : at),
     },
   ]
 

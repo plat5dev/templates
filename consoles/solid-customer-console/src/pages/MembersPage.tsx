@@ -47,13 +47,13 @@ export function MembersPage() {
 
   const other = () =>
     members().find((m) => m.type === "user" && m.id !== org().membership?.member_id)
-  const anyMember = () => members()[0]
+  const anyUserMember = () => members().find((m) => m.type === "user")
 
   const can = useRouteChecks(
     () => ({
       add: { method: "POST", path: `${org().path}/members` },
       remove: other() ? { method: "DELETE", path: `${org().path}/members/${other()!.id}` } : null,
-      memberKeys: anyMember() ? { method: "GET", path: `${org().path}/members/${anyMember()!.id}/keys` } : null,
+      memberKeys: anyUserMember() ? { method: "GET", path: `${org().path}/members/${anyUserMember()!.id}/keys` } : null,
       roles: { method: "GET", path: `${org().path}/roles` },
       leave: { method: "DELETE", path: `${org().path}/membership` },
       serviceAccounts: { method: "GET", path: `${org().path}/service-accounts` },
@@ -116,7 +116,10 @@ export function MembersPage() {
     const q = search().trim().toLowerCase()
     if (!q) return members()
     return members().filter(
-      (m) => memberName(m).toLowerCase().includes(q) || m.id.toLowerCase().includes(q),
+      (m) =>
+        memberName(m).toLowerCase().includes(q) ||
+        (m.email?.toLowerCase().includes(q) ?? false) ||
+        m.id.toLowerCase().includes(q),
     )
   })
 
@@ -199,6 +202,9 @@ export function MembersPage() {
                                       <Badge variant="muted">you</Badge>
                                     </Show>
                                   </div>
+                                  <Show when={m.email}>
+                                    <div class="truncate text-xs text-text-2">{m.email}</div>
+                                  </Show>
                                   <div class="truncate font-mono text-xs text-muted">{m.id}</div>
                                 </div>
                               </div>
@@ -210,7 +216,7 @@ export function MembersPage() {
                             </td>
                             <td class="px-4 py-3 text-right whitespace-nowrap">
                               <div class="inline-flex items-center gap-1">
-                                <Show when={can.memberKeys}>
+                                <Show when={!bot && can.memberKeys}>
                                   <Button
                                     size="sm"
                                     variant="ghost"

@@ -96,12 +96,57 @@ func newFakeTopaz(t *testing.T) *fakeTopaz {
 			}
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{"results": results})
+		case r.Method == http.MethodPost && r.URL.Path == "/access/v1/evaluation":
+			var req authzenEvalItem
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"decision": ft.evalUnlocked(req)})
+		case r.Method == http.MethodPost && r.URL.Path == "/access/v1/evaluations":
+			var req struct {
+				Evaluations []authzenEvalItem `json:"evaluations"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			out := make([]map[string]bool, len(req.Evaluations))
+			for i, ev := range req.Evaluations {
+				out[i] = map[string]bool{"decision": ft.evalUnlocked(ev)}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"evaluations": out})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
 	t.Cleanup(ft.srv.Close)
 	return ft
+}
+
+func (ft *fakeTopaz) evalUnlocked(ev authzenEvalItem) bool {
+	if ev.Resource.Type != "document" {
+		return false
+	}
+	var allowed []string
+	switch ev.Action.Name {
+	case "docs_read":
+		allowed = []string{"viewer", "editor", "owner"}
+	case "docs_write":
+		allowed = []string{"editor", "owner"}
+	case "docs_delete":
+		allowed = []string{"owner"}
+	default:
+		return false
+	}
+	for _, rel := range allowed {
+		if _, ok := ft.rels[relKey(topazRelation{
+			ObjectType:  ev.Resource.Type,
+			ObjectID:    ev.Resource.ID,
+			Relation:    rel,
+			SubjectType: ev.Subject.Type,
+			SubjectID:   ev.Subject.ID,
+		})]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func relKey(r topazRelation) string {
@@ -125,10 +170,9 @@ func TestOrgAndProjectWrappersBootstrapTopaz(t *testing.T) {
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set(auditDetailsHeader, `{"member_id":"mem-1","node_id":"org-1"}`)
 			w.Header().Set(auditCreatedHeader, "org-1")
 			w.WriteHeader(http.StatusCreated)
-			_, _ = w.Write([]byte(`{"id":"org-1","kind":"organization","slug":"acme","display_name":"Acme"}`))
+			_, _ = w.Write([]byte(`{"id":"org-1","kind":"organization","slug":"acme","display_name":"Acme","creator_member_id":"mem-1"}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/nodes/org-1/children/project":
 			if r.Header.Get("X-Plat5-Member-Id") != "mem-1" {
 				w.WriteHeader(http.StatusBadRequest)
@@ -236,8 +280,34 @@ func TestDocumentsAndSharesLifecycle(t *testing.T) {
 		t.Fatalf("owner relation missing in Topaz: %v", topaz.rels)
 	}
 
-	// 2. Share with bob as viewer.
 	bobMemberID := newID()
+
+	// 1b. Per-document Topaz filtering on GET /documents: alice sees doc, bob does not.
+	listFor := func(memberID, query string) ([]Document, bool) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/projects/proj-1/documents"+query, nil)
+		req.Header.Set("X-Plat5-Member-Id", memberID)
+		res, err := app.Test(req)
+		if err != nil || res.StatusCode != http.StatusOK {
+			t.Fatalf("list documents for %s: %v %d", memberID, err, res.StatusCode)
+		}
+		var out struct {
+			Documents []Document `json:"documents"`
+			HasMore   bool       `json:"has_more"`
+		}
+		if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+			t.Fatalf("decode list documents: %v", err)
+		}
+		return out.Documents, out.HasMore
+	}
+	if docs, hasMore := listFor("mem-alice", ""); len(docs) != 1 || docs[0].ID != doc.ID || hasMore {
+		t.Fatalf("alice list = (%+v, %v), want [%s], false", docs, hasMore, doc.ID)
+	}
+	if docs, hasMore := listFor(bobMemberID, ""); len(docs) != 0 || hasMore {
+		t.Fatalf("bob list before share = (%+v, %v), want [], false", docs, hasMore)
+	}
+
+	// 2. Share with bob as viewer.
 	req = httptest.NewRequest(http.MethodPost, "/projects/proj-1/documents/"+doc.ID+"/shares", strings.NewReader(`{"member_id":"`+bobMemberID+`","relation":"viewer"}`))
 	req.Header.Set("Content-Type", "application/json")
 	res, err = app.Test(req)
@@ -248,6 +318,9 @@ func TestDocumentsAndSharesLifecycle(t *testing.T) {
 		ObjectType: "document", ObjectID: docResID, Relation: "viewer", SubjectType: "member", SubjectID: bobMemberID,
 	}) {
 		t.Fatalf("viewer share missing in Topaz: %v", topaz.rels)
+	}
+	if docs, hasMore := listFor(bobMemberID, ""); len(docs) != 1 || docs[0].ID != doc.ID || hasMore {
+		t.Fatalf("bob list after share = (%+v, %v), want [%s], false", docs, hasMore, doc.ID)
 	}
 
 	// 3. List shares returns both alice (owner) and bob (viewer).
@@ -282,6 +355,9 @@ func TestDocumentsAndSharesLifecycle(t *testing.T) {
 		ObjectType: "document", ObjectID: docResID, Relation: "viewer", SubjectType: "member", SubjectID: bobMemberID,
 	}) {
 		t.Fatalf("expected bob share deleted from Topaz")
+	}
+	if docs, hasMore := listFor(bobMemberID, ""); len(docs) != 0 || hasMore {
+		t.Fatalf("bob list after revoke = (%+v, %v), want [], false", docs, hasMore)
 	}
 
 	// 6. Lifecycle purge removes remaining docs + Topaz project/doc/member objects.

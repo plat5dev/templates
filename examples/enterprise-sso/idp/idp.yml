@@ -1,0 +1,11 @@
+issuers:
+  - name: keycloak
+    issuer: "http://localhost:8080/realms/enterprise-sso"
+    jwks_uri: "http://keycloak:8080/realms/enterprise-sso/protocol/openid-connect/certs"
+    audiences:
+      - plat5
+    subject_claim: sub
+    name_claims:
+      - name
+      - preferred_username
+    scope_claim: scope

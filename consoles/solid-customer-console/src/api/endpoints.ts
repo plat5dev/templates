@@ -74,7 +74,10 @@ export const api = {
     ).checks.map((c) => c.allowed),
 
   // What the caller holds, and who has access.
-  getMembership: (path: string) => apiFetch<Membership>(`${path}/membership`),
+  /** Layer A: caller's own Member record at the root (live in all authz modes). */
+  getRootMembership: (rootPath: string) => apiFetch<Member>(`${rootPath}/membership`),
+  /** Layer B: caller's bindings (and built-in RBAC permissions) on a node (live when Plat5 manages roles). */
+  getMembershipBindings: (path: string) => apiFetch<Membership>(`${path}/membership/bindings`),
   /** Leave the tree: on a root only. */
   leave: (rootPath: string) => apiFetch<void>(`${rootPath}/membership`, send("DELETE")),
   listRoles: (path: string) => apiFetch<RolesList>(`${path}/roles`),

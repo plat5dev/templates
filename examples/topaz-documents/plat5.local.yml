@@ -9,13 +9,6 @@ modules:
   operator: false
 observability:
   mode: local
-authorizer:
-  cache_ttl: 5s
-  negative_cache_ttl: 2s
-  timeout: 2s
-  url: http://topaz:9393
-routes:
-  permission_separator: _
 app:
   compose: ./docker-compose.yml
 infra:

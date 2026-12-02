@@ -13,7 +13,8 @@ export const queryKeys = {
   allMyNodes: () => ["user", "nodes"] as const,
 
   node: (path: string) => ["node", path] as const,
-  membership: (path: string) => ["membership", path] as const,
+  rootMembership: (rootPath: string) => ["root-membership", rootPath] as const,
+  membershipBindings: (path: string) => ["membership-bindings", path] as const,
   children: (path: string, collection: string, deleted = false) =>
     ["children", path, collection, { deleted }] as const,
   allChildren: (path: string, collection: string) => ["children", path, collection] as const,
@@ -67,10 +68,16 @@ export const queries = {
       queryFn: () => api.getNode(path),
     }),
 
-  membership: (path: string) =>
+  rootMembership: (rootPath: string) =>
     queryOptions({
-      queryKey: queryKeys.membership(path),
-      queryFn: () => api.getMembership(path),
+      queryKey: queryKeys.rootMembership(rootPath),
+      queryFn: () => api.getRootMembership(rootPath),
+    }),
+
+  membershipBindings: (path: string) =>
+    queryOptions({
+      queryKey: queryKeys.membershipBindings(path),
+      queryFn: () => api.getMembershipBindings(path),
     }),
 
   children: (path: string, collection: string, deleted = false) =>

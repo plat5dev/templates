@@ -82,7 +82,7 @@ export function KeysTable(props: {
                 <For each={items()}>
                   {(k) => {
                     const expired = () => Boolean(k.expires_at && Date.parse(k.expires_at) <= Date.now())
-                    const scopeCount = () => k.scopes?.length ?? 0
+                    const permCount = () => k.allowed_permissions?.length ?? 0
                     const cidrCount = () => k.allowed_cidrs?.length ?? 0
                     const rootCount = () => k.allowed_roots?.length ?? 0
                     return (
@@ -93,13 +93,13 @@ export function KeysTable(props: {
                         </td>
                         <td class="px-4 py-3 text-xs">
                           <Show
-                            when={scopeCount() > 0 || cidrCount() > 0 || rootCount() > 0}
+                            when={permCount() > 0 || cidrCount() > 0 || rootCount() > 0}
                             fallback={<span class="text-muted">unrestricted</span>}
                           >
                             <div class="flex flex-wrap gap-1">
-                              <Show when={scopeCount() > 0}>
+                              <Show when={permCount() > 0}>
                                 <Badge variant="muted" class="font-mono">
-                                  {scopeCount()} scope{scopeCount() === 1 ? "" : "s"}
+                                  {permCount()} permission{permCount() === 1 ? "" : "s"}
                                 </Badge>
                               </Show>
                               <Show when={cidrCount() > 0}>

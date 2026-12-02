@@ -6,23 +6,27 @@ import type { MemberType } from "./identity"
 export type AuditEvent = {
   id: string
   occurred_at: string
-  request_id: string
-  /** The chain's root. null on a user route. */
+  source: "gateway" | "service"
+  request_id: string | null
+  action: string | null
+  /** The chain's root. null on a user route or nodeless service event. */
   root_id: string | null
   nodes: { kind: string; id: string }[]
   actor: {
+    type: "member" | "user" | "system" | "support"
     member_id: string | null
     /** Only in a person's own log. */
     user_id: string | null
-    auth_type: "jwt" | "user_key" | "member_key"
-    /** null for a JWT. */
+    auth_type: "jwt" | "user_key" | "member_key" | "service_account_key" | null
+    /** null for a JWT or non-key actor. */
     key_id: string | null
+    ref: string | null
   }
   service: string
-  method: string
-  route: string
+  method: string | null
+  route: string | null
   params: Record<string, string>
-  ip: string
+  ip: string | null
   user_agent: string | null
   outcome: Outcome
   status: number | null
@@ -34,7 +38,7 @@ export type AuditEvent = {
   named_member_id: string | null
 }
 
-export type Outcome = "pending" | "rejected" | "responded" | "no_response"
+export type Outcome = "pending" | "rejected" | "responded" | "no_response" | "recorded"
 
 /** The operator log (`GET /services/operator-audit/operator-audit-events`): what operators did through the
  *  operator gateway, this console included. */

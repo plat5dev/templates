@@ -84,13 +84,14 @@ export function nodeHome(node: Node): string {
 
 /**
  * Gateway GET path that gates opening a node's home page.
- * `settings` is client-only: gated by `/membership` when Plat5 manages roles,
- * otherwise by reading the node itself (`GET ${path}`).
+ * `settings` is client-only: gated by `/membership` on the root (always live),
+ * `/membership/bindings` on child kinds when Plat5 manages roles, otherwise `GET ${path}`.
  */
 export function nodeHomeCheck(path: string, kind: KindName): string {
   const home = getKind(kind).home
   if (home === "settings") {
-    return MANAGES_ROLES ? `${path}/membership` : path
+    if (isRoot(kind)) return `${path}/membership`
+    return MANAGES_ROLES ? `${path}/membership/bindings` : path
   }
   return `${path}/${home}`
 }

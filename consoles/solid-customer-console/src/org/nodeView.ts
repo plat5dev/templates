@@ -10,7 +10,7 @@ export type NodeView = {
   path: string
   /** Null when the node's route check doesn't allow reading it (e.g. a member with access only on a child project). */
   node: Node | null
-  /** Who the caller is here: their member id, roles and permissions. Null when Plat5 does not manage roles (pure external authorizer mode). */
+  /** Who the caller is here: their member id and status (from Layer A `GET /{root}/membership`), plus roles and permissions when Plat5 manages roles (`GET …/membership/bindings`). */
   membership: Membership | null
   /** The node's name; when it can't be read, from the ancestors of a node you can; else its slug. */
   name: string

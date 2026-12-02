@@ -1,0 +1,10 @@
+issuers:
+  - name: keycloak-operator
+    issuer: "http://localhost:8080/realms/enterprise-sso"
+    jwks_uri: "http://keycloak:8080/realms/enterprise-sso/protocol/openid-connect/certs"
+    audiences:
+      - operator-console
+    subject_claim: sub
+    name_claims:
+      - name
+      - preferred_username

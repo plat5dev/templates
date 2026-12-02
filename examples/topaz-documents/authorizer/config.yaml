@@ -1,7 +1,6 @@
 # Local Topaz v2 config for Plat5 OpenID AuthZEN 1.0 authorization (topaz 0.33.28).
 # Plaintext HTTP on the private compose network:
 #   :9393 — Directory v3 REST API (/api/v3/directory/*) & OpenID AuthZEN 1.0 (/access/v1/evaluation(s))
-#   :8383 — OPA Authorizer REST gateway
 version: 2
 
 logging:
@@ -84,20 +83,6 @@ api:
         listen_address: "0.0.0.0:9292"
       gateway:
         listen_address: "0.0.0.0:9393"
-        allowed_origins: ["*"]
-        http: true
-        read_timeout: 2s
-        read_header_timeout: 2s
-        write_timeout: 2s
-        idle_timeout: 30s
-    authorizer:
-      needs:
-        - reader
-      grpc:
-        connection_timeout_seconds: 2
-        listen_address: "0.0.0.0:8282"
-      gateway:
-        listen_address: "0.0.0.0:8383"
         allowed_origins: ["*"]
         http: true
         read_timeout: 2s

@@ -54,16 +54,13 @@ func (h *nodeWrapperHandler) createOrg(c fiber.Ctx) error {
 	}
 
 	var created struct {
-		ID string `json:"id"`
+		ID              string `json:"id"`
+		CreatorMemberID string `json:"creator_member_id"`
 	}
-	if err := json.Unmarshal(raw, &created); err != nil || created.ID == "" {
+	if err := json.Unmarshal(raw, &created); err != nil || created.ID == "" || created.CreatorMemberID == "" {
 		return errInternal("identity", fmt.Errorf("decode created organization: %w", err))
 	}
-
-	memberID, err := h.resolveCreatorMemberID(c.Context(), created.ID, userID, headers.Get(auditDetailsHeader))
-	if err != nil {
-		return errUnavailable(err)
-	}
+	memberID := created.CreatorMemberID
 
 	if err := h.topaz.SetObject(c.Context(), "member", memberID); err != nil {
 		return errUnavailable(err)
@@ -146,49 +143,6 @@ func (h *nodeWrapperHandler) createProject(c fiber.Ctx) error {
 	}
 
 	return relayResponse(c, status, headers, raw)
-}
-
-// resolveCreatorMemberID reads the creator's member_id from identity's audit
-// header when present, falling back to GET /nodes/{org_id}/members.
-func (h *nodeWrapperHandler) resolveCreatorMemberID(ctx context.Context, orgID, userID, auditHeader string) (string, error) {
-	if auditHeader != "" {
-		var details struct {
-			MemberID string `json:"member_id"`
-		}
-		if err := json.Unmarshal([]byte(auditHeader), &details); err == nil && details.MemberID != "" {
-			return details.MemberID, nil
-		}
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.identityURL+"/nodes/"+orgID+"/members", nil)
-	if err != nil {
-		return "", err
-	}
-	res, err := h.http.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("identity list members returned %d", res.StatusCode)
-	}
-	var body struct {
-		Members []struct {
-			ID     string `json:"id"`
-			UserID string `json:"user_id"`
-		} `json:"members"`
-	}
-	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
-		return "", err
-	}
-	for _, m := range body.Members {
-		if m.UserID == userID && m.ID != "" {
-			return m.ID, nil
-		}
-	}
-	if len(body.Members) == 1 && body.Members[0].ID != "" {
-		return body.Members[0].ID, nil
-	}
-	return "", fmt.Errorf("creator member not found for organization %s", orgID)
 }
 
 func (h *nodeWrapperHandler) forwardJSON(ctx context.Context, method, target string, body []byte, extraHeaders map[string]string) (int, http.Header, []byte, error) {

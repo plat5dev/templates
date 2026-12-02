@@ -19,6 +19,7 @@ export type BindingSubjectType = MemberType | "group"
 export type User = {
   id: string
   name: string | null
+  email: string | null
   status: "active" | "suspended"
 }
 
@@ -59,8 +60,9 @@ export type Binding = {
   updated_at: string
 }
 
-/** What the caller holds on a node (`GET …/membership`).
- *  `bindings` and `permissions` are omitted in external `authorizer` mode. `*` is every permission. */
+/** What the caller holds on a node (`GET …/membership/bindings` when Plat5 manages roles,
+ *  or Layer A `{ member_id, status }` from `GET /{root}/membership` in pure external authorizer mode).
+ *  `permissions` is omitted when an external `authorizer` is active. `*` is every permission. */
 export type Membership = {
   member_id: string
   status: Member["status"]
@@ -72,6 +74,7 @@ export type Member = {
   id: string
   type: MemberType
   name: string | null
+  email: string | null
   status: "active" | "suspended" | "removed"
 }
 
@@ -104,7 +107,7 @@ export type Key = {
   name: string
   key_prefix: string
   allowed_cidrs?: string[]
-  scopes?: string[]
+  allowed_permissions?: string[]
   allowed_roots?: string[]
   expires_at?: string | null
   created_at: string
@@ -126,6 +129,7 @@ export type InviteStatus = "active" | "redeemed" | "revoked" | "expired"
 export type Invite = {
   id: string
   root_id: string
+  email: string | null
   role: string | null
   grants: Grant[]
   /** null: unlimited. */
@@ -144,6 +148,7 @@ export type CreatedInvite = Invite & {
 
 /** `role` and `grants` are omitted in external `authorizer` mode. `expires_in` is a duration: `8h`, `7d`. */
 export type CreateInviteBody = {
+  email?: string
   role?: string
   grants?: Grant[]
   /** Omitted: 1. null: unlimited. */
@@ -157,26 +162,30 @@ export type Redeemed = {
   node: Node
 }
 
-/** One audited request: a node's log (`GET …/audit-events`) or the person's (`GET /user/audit-events`). */
+/** One audited event: a node's log (`GET …/audit-events`) or the person's (`GET /user/audit-events`). */
 export type AuditEvent = {
   id: string
   occurred_at: string
-  request_id: string
+  source: "gateway" | "service"
+  request_id: string | null
+  action: string | null
   root_id: string | null
   nodes: { kind: string; id: string }[]
   actor: {
+    type: "member" | "user" | "system" | "support"
     member_id: string | null
     user_id: string | null
-    auth_type: "jwt" | "user_key" | "member_key"
+    auth_type: "jwt" | "user_key" | "member_key" | "service_account_key" | null
     key_id: string | null
+    ref: string | null
   }
   service: string
-  method: string
-  route: string
+  method: string | null
+  route: string | null
   params: Record<string, string>
-  ip: string
+  ip: string | null
   user_agent: string | null
-  outcome: "pending" | "rejected" | "responded" | "no_response"
+  outcome: "pending" | "rejected" | "responded" | "no_response" | "recorded"
   status: number | null
   details: Record<string, unknown> | null
   created_id: string | null

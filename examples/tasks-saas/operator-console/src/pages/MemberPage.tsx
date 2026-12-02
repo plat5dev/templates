@@ -167,6 +167,11 @@ export function MemberPage() {
                         </span>
                       </Show>
                     </DetailRow>
+                    <Show when={m().email}>
+                      <DetailRow label="Email">
+                        <span class="text-sm text-text">{m().email}</span>
+                      </DetailRow>
+                    </Show>
                     <DetailRow label="Status">
                       <Status value={m().status} />
                     </DetailRow>
@@ -176,14 +181,16 @@ export function MemberPage() {
 
               <Show when={m().status !== "removed"}>
                 <AtRoot rootId={nodeId()} memberId={m().id} />
-                <section class="space-y-3">
-                  <h2 class="text-sm font-semibold text-text">API keys</h2>
-                  <KeysTable
-                    base={path`/services/identity/nodes/${nodeId()}/members/${m().id}/keys`}
-                    canRevoke={rootWritable()}
-                    onPurged={() => void queryClient.invalidateQueries({ queryKey: queryKeys.node(nodeId()) })}
-                  />
-                </section>
+                <Show when={m().type === "user"}>
+                  <section class="space-y-3">
+                    <h2 class="text-sm font-semibold text-text">API keys</h2>
+                    <KeysTable
+                      base={path`/services/identity/nodes/${nodeId()}/members/${m().id}/keys`}
+                      canRevoke={rootWritable()}
+                      onPurged={() => void queryClient.invalidateQueries({ queryKey: queryKeys.node(nodeId()) })}
+                    />
+                  </section>
+                </Show>
               </Show>
             </>
           )

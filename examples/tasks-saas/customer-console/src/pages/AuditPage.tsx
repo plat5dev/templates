@@ -32,6 +32,8 @@ export function AuditPage() {
   )
 
   function actor(e: AuditEvent): string {
+    if (e.actor.type === "system") return e.actor.ref ? `System (${e.actor.ref})` : "System"
+    if (e.actor.type === "support") return e.actor.ref ? `Support (${e.actor.ref})` : "Support"
     const id = e.actor.member_id
     if (!id) return "Someone"
     if (id === view().membership.member_id) return "You"

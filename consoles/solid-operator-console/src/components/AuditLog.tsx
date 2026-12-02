@@ -331,7 +331,15 @@ export function AuditLog(props: { base: string; rootId?: string }) {
                         <td class="px-4 py-3 text-xs">
                           <Show
                             when={event.actor.member_id && props.rootId}
-                            fallback={<span class="font-medium text-text">the person</span>}
+                            fallback={
+                              <span class="font-medium text-text">
+                                {event.actor.type === "system" || event.actor.type === "support"
+                                  ? event.actor.ref
+                                    ? `${event.actor.type} (${event.actor.ref})`
+                                    : event.actor.type
+                                  : "the person"}
+                              </span>
+                            }
                           >
                             <Link
                               to="/nodes/$nodeId/members/$memberId"
@@ -343,17 +351,35 @@ export function AuditLog(props: { base: string; rootId?: string }) {
                             </Link>
                           </Show>
                           <div class="mt-0.5 text-[0.71875rem] text-muted">
-                            {event.actor.auth_type}
+                            {event.actor.auth_type ?? event.actor.type}
                           </div>
                         </td>
                         <td class="px-4 py-3 text-xs">
                           <div class="flex flex-wrap items-center gap-1.5">
-                            <code class="rounded bg-surface-2 px-1.5 py-0.5 font-medium text-text">
-                              {event.method}
-                            </code>
-                            <code class="text-text-2 break-all">{event.route}</code>
+                            <Show
+                              when={event.action}
+                              fallback={
+                                <>
+                                  <Show when={event.method}>
+                                    <code class="rounded bg-surface-2 px-1.5 py-0.5 font-medium text-text">
+                                      {event.method}
+                                    </code>
+                                  </Show>
+                                  <code class="text-text-2 break-all">{event.route ?? "—"}</code>
+                                </>
+                              }
+                            >
+                              <code class="rounded bg-surface-2 px-1.5 py-0.5 font-medium text-text">
+                                {event.action}
+                              </code>
+                            </Show>
+                            <Show when={event.source === "service"}>
+                              <Badge variant="muted">service</Badge>
+                            </Show>
                           </div>
-                          <div class="mt-0.5 font-mono text-[0.6875rem] text-muted">{event.request_id}</div>
+                          <Show when={event.request_id}>
+                            <div class="mt-0.5 font-mono text-[0.6875rem] text-muted">{event.request_id}</div>
+                          </Show>
                         </td>
                         <td class="px-4 py-3 font-mono text-xs text-text-2 whitespace-nowrap">{event.service}</td>
                         <td class="px-4 py-3 whitespace-nowrap">
@@ -409,7 +435,7 @@ export function AuditLog(props: { base: string; rootId?: string }) {
                           <span class="font-mono text-xs text-muted">{ev().service}</span>
                         </div>
                         <DrawerTitle class="font-mono text-sm font-semibold text-text break-all">
-                          {ev().method} {ev().route}
+                          {ev().action ?? ([ev().method, ev().route].filter(Boolean).join(" ") || ev().service)}
                         </DrawerTitle>
                         <DrawerDescription class="text-xs text-muted">
                           <When at={ev().occurred_at} />
@@ -428,12 +454,28 @@ export function AuditLog(props: { base: string; rootId?: string }) {
                         <DetailRow label="Event ID">
                           <Id value={ev().id} copy />
                         </DetailRow>
-                        <DetailRow label="Request ID">
-                          <Id value={ev().request_id} copy />
+                        <DetailRow label="Source">
+                          <Badge variant="muted">{ev().source}</Badge>
                         </DetailRow>
+                        <Show when={ev().request_id}>
+                          <DetailRow label="Request ID">
+                            <Id value={ev().request_id!} copy />
+                          </DetailRow>
+                        </Show>
                         <DetailRow label="Actor">
                           <div class="space-y-0.5 text-xs">
-                            <Show when={ev().actor.member_id && props.rootId} fallback={<span>the person</span>}>
+                            <Show
+                              when={ev().actor.member_id && props.rootId}
+                              fallback={
+                                <span>
+                                  {ev().actor.type === "system" || ev().actor.type === "support"
+                                    ? ev().actor.ref
+                                      ? `${ev().actor.type} (${ev().actor.ref})`
+                                      : ev().actor.type
+                                    : "the person"}
+                                </span>
+                              }
+                            >
                               <Link
                                 to="/nodes/$nodeId/members/$memberId"
                                 params={{ nodeId: props.rootId!, memberId: ev().actor.member_id! }}
@@ -443,7 +485,7 @@ export function AuditLog(props: { base: string; rootId?: string }) {
                               </Link>
                             </Show>
                             <div class="text-muted">
-                              {ev().actor.auth_type}
+                              {ev().actor.auth_type ?? ev().actor.type}
                               {ev().actor.key_id ? ` · key ${ev().actor.key_id}` : ""}
                             </div>
                           </div>
@@ -464,7 +506,9 @@ export function AuditLog(props: { base: string; rootId?: string }) {
                           </DetailRow>
                         </Show>
                         <DetailRow label="IP">
-                          <Id value={ev().ip} />
+                          <Show when={ev().ip} fallback={<span class="text-muted">—</span>}>
+                            <Id value={ev().ip!} />
+                          </Show>
                         </DetailRow>
                         <DetailRow label="User agent">
                           <span class="text-xs text-text-2 break-all">{ev().user_agent ?? "—"}</span>

@@ -185,10 +185,52 @@ func (h *documentHandler) list(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	docs, hasMore, err := h.store.list(c.Context(), c.Params("project_id"), p)
-	if err != nil {
-		return errDB(err)
+	projectID := c.Params("project_id")
+	memberID := strings.TrimSpace(c.Get("X-Plat5-Member-Id"))
+	if memberID == "" {
+		return errInvalidRequest()
 	}
+
+	allowed := make([]Document, 0, p.limit+1)
+	scan := page{
+		limit:         max(p.limit, defaultPageLimit),
+		startingAfter: p.startingAfter,
+	}
+	if scan.limit > maxPageLimit {
+		scan.limit = maxPageLimit
+	}
+
+	for len(allowed) <= p.limit {
+		batch, pageMore, err := h.store.list(c.Context(), projectID, scan)
+		if err != nil {
+			return errDB(err)
+		}
+		if len(batch) == 0 {
+			break
+		}
+		resIDs := make([]string, len(batch))
+		for i, d := range batch {
+			resIDs[i] = documentResourceID(projectID, d.ID)
+		}
+		decisions, err := h.topaz.EvaluateBatch(c.Context(), memberID, "docs_read", "document", resIDs)
+		if err != nil {
+			return errUnavailable(err)
+		}
+		for i, d := range batch {
+			if decisions[i] {
+				allowed = append(allowed, d)
+				if len(allowed) > p.limit {
+					break
+				}
+			}
+		}
+		if !pageMore {
+			break
+		}
+		scan.startingAfter = batch[len(batch)-1].ID
+	}
+
+	docs, hasMore := trimPage(allowed, p)
 	return c.JSON(fiber.Map{
 		"documents": docs,
 		"has_more":  hasMore,

@@ -4,9 +4,13 @@ import type { AuditEvent } from "../api/types"
 import { Badge, type BadgeVariant } from "./ui/Badge"
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "./ui/Collapsible"
 
-/** One audit event: actor, route, outcome, metadata, and collapsible change details. */
+/** One audit event: actor, route or action, outcome, metadata, and collapsible change details. */
 export function AuditEventRow(props: { event: AuditEvent; actor: string; where?: JSX.Element }) {
   const entries = () => (props.event.details ? Object.entries(props.event.details) : [])
+  const label = () => {
+    if (props.event.action) return props.event.action
+    return [props.event.method, props.event.route].filter(Boolean).join(" ") || props.event.service
+  }
 
   return (
     <div class="space-y-1.5 px-4 py-3">
@@ -14,8 +18,11 @@ export function AuditEventRow(props: { event: AuditEvent; actor: string; where?:
         <div class="flex min-w-0 flex-wrap items-center gap-2">
           <strong class="text-sm font-medium text-text">{props.actor}</strong>
           <code class="rounded bg-surface-2 px-1.5 py-0.5 text-xs text-text break-all">
-            {props.event.method} {props.event.route}
+            {label()}
           </code>
+          <Show when={props.event.source === "service"}>
+            <Badge variant="muted">service</Badge>
+          </Show>
         </div>
         <Badge variant={outcomeVariant(props.event)}>{outcomeText(props.event)}</Badge>
       </div>
@@ -25,13 +32,7 @@ export function AuditEventRow(props: { event: AuditEvent; actor: string; where?:
         <span>·</span>
         <span class="font-mono">{props.event.service}</span>
         <span>·</span>
-        <span>
-          {props.event.actor.auth_type === "jwt"
-            ? "sign-in"
-            : props.event.actor.auth_type === "user_key"
-              ? "user key"
-              : "member key"}
-        </span>
+        <span>{authLabel(props.event)}</span>
         <Show when={props.where}>
           <span>·</span>
           <span>{props.where}</span>
@@ -68,6 +69,21 @@ export function AuditEventRow(props: { event: AuditEvent; actor: string; where?:
   )
 }
 
+function authLabel(e: AuditEvent): string {
+  switch (e.actor.auth_type) {
+    case "jwt":
+      return "sign-in"
+    case "user_key":
+      return "user key"
+    case "member_key":
+      return "member key"
+    case "service_account_key":
+      return "service account key"
+    default:
+      return e.actor.type
+  }
+}
+
 function outcomeText(e: AuditEvent): string {
   switch (e.outcome) {
     case "responded":
@@ -76,12 +92,15 @@ function outcomeText(e: AuditEvent): string {
       return e.status ? `refused ${e.status}` : "refused"
     case "no_response":
       return "no response"
+    case "recorded":
+      return "recorded"
     default:
       return "pending"
   }
 }
 
 function outcomeVariant(e: AuditEvent): BadgeVariant {
+  if (e.outcome === "recorded") return "default"
   if (e.outcome === "responded" && e.status != null && e.status < 400) return "default"
   if (e.outcome === "pending" || e.outcome === "no_response") return "dashed"
   return "danger"

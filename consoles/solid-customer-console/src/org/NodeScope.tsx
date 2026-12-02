@@ -30,8 +30,13 @@ export function NodeScope(props: { kind: KindName; slug: string }) {
   const readable = createMemo(() => answers()[`read:${depth()}`])
   const mine = createMemo(() => answers()["list:0"])
 
-  const membershipQuery = useQuery(() => ({
-    ...queries.membership(path()),
+  const isRootLevel = createMemo(() => depth() === 0)
+  const rootMembershipQuery = useQuery(() => ({
+    ...queries.rootMembership(path()),
+    enabled: isRootLevel() && !MANAGES_ROLES,
+  }))
+  const bindingsQuery = useQuery(() => ({
+    ...queries.membershipBindings(path()),
     enabled: MANAGES_ROLES,
   }))
   const nodeQuery = useQuery(() => ({
@@ -53,14 +58,29 @@ export function NodeScope(props: { kind: KindName; slug: string }) {
   const reload = async () => {
     const p = path()
     await Promise.all([
-      MANAGES_ROLES ? queryClient.invalidateQueries({ queryKey: queryKeys.membership(p) }) : Promise.resolve(),
+      isRootLevel() && !MANAGES_ROLES ? queryClient.invalidateQueries({ queryKey: queryKeys.rootMembership(p) }) : Promise.resolve(),
+      MANAGES_ROLES ? queryClient.invalidateQueries({ queryKey: queryKeys.membershipBindings(p) }) : Promise.resolve(),
       readable() === true ? queryClient.invalidateQueries({ queryKey: queryKeys.node(p) }) : Promise.resolve(),
     ])
   }
 
   const view = createMemo<NodeView | null>(() => {
-    const membership = MANAGES_ROLES && membershipQuery.isSuccess ? membershipQuery.data : null
-    if (MANAGES_ROLES && !membership) return null
+    let membership: NodeView["membership"] = null
+    if (MANAGES_ROLES) {
+      if (!bindingsQuery.isSuccess) return null
+      membership = bindingsQuery.data
+    } else if (isRootLevel()) {
+      if (!rootMembershipQuery.isSuccess) return null
+      membership = {
+        member_id: rootMembershipQuery.data.id,
+        status: rootMembershipQuery.data.status,
+      }
+    } else {
+      const rootMem = parents()[0]?.membership
+      if (rootMem) {
+        membership = { member_id: rootMem.member_id, status: rootMem.status }
+      }
+    }
     const node = nodeQuery.isSuccess ? nodeQuery.data : null
     return {
       kind: props.kind,
@@ -87,7 +107,8 @@ export function NodeScope(props: { kind: KindName; slug: string }) {
   )
 
   const loadError = createMemo(() => {
-    if (MANAGES_ROLES && membershipQuery.isError) return membershipQuery.error
+    if (isRootLevel() && !MANAGES_ROLES && rootMembershipQuery.isError) return rootMembershipQuery.error
+    if (MANAGES_ROLES && bindingsQuery.isError) return bindingsQuery.error
     if (nodeQuery.isError) return nodeQuery.error
     return null
   })

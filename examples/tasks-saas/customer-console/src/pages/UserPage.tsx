@@ -215,6 +215,13 @@ export function UserPage() {
                       </Field>
                     </form>
 
+                    <Show when={userQuery.isSuccess && userQuery.data.email}>
+                      <div class="space-y-1">
+                        <div class="text-xs font-medium text-text">Email</div>
+                        <div class="text-sm text-text-2">{userQuery.data!.email}</div>
+                      </div>
+                    </Show>
+
                     <div class="space-y-1">
                       <div class="text-xs font-medium text-text">IdP subject</div>
                       <div class="flex items-center gap-1.5">

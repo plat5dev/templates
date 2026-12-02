@@ -56,7 +56,7 @@ export function LearnPage() {
 
       <Section title="What you can do here">
         <p>
-          <code>GET …/membership</code> returns your member ID, roles, and resolved permissions for display. To hide
+          <code>GET …/membership/bindings</code> returns your member ID, roles, and resolved permissions for display. To hide
           controls you can&apos;t use, each page batches its links and button requests into one{" "}
           <code>POST /access/routes</code> call. The gateway still enforces every real request; a refusal is{" "}
           <code>403</code> with <code>permissions</code> and never reveals whether a resource exists.

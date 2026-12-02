@@ -71,6 +71,7 @@ export type Member = {
   id: string
   type: MemberType
   name: string | null
+  email: string | null
   status: "active" | "suspended" | "removed"
 }
 
@@ -87,6 +88,7 @@ export type Group = {
 export type SecurityPolicy = {
   allow_personal_keys: boolean
   allow_member_keys: boolean
+  allow_service_account_keys: boolean
   allowed_cidrs: string[]
   required_idp_claims: Record<string, string[]>
   updated_at: string | null
@@ -96,7 +98,15 @@ export type SecurityPolicy = {
 export type User = {
   id: string
   name: string | null
+  email: string | null
   status: "active" | "suspended"
+}
+
+/** An IdP issuer/subject link bound to a user (`GET /users/{user_id}/idp-links`). */
+export type IdPLink = {
+  issuer: string
+  subject: string
+  created_at: string
 }
 
 /** A role bindable at a node (predefined config role or root custom role), with resolved permissions. */
@@ -128,7 +138,7 @@ export type Key = {
   name: string
   key_prefix: string
   allowed_cidrs?: string[]
-  scopes?: string[]
+  allowed_permissions?: string[]
   allowed_roots?: string[]
   expires_at?: string | null
   created_at: string
@@ -145,6 +155,7 @@ export type InviteStatus = "active" | "redeemed" | "revoked" | "expired"
 export type Invite = {
   id: string
   root_id: string
+  email: string | null
   role: string | null
   grants: Grant[]
   /** null: unlimited. */

@@ -22,7 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../components/ui/Dialog"
-import { Field, FieldDescription, FieldLabel } from "../components/ui/Field"
+import { Field, FieldDescription, FieldLabel, Input } from "../components/ui/Field"
 import { confirm, toast } from "../components/ui/overlays"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/Select"
 import { useNodeView } from "../org/nodeView"
@@ -58,6 +58,7 @@ export function InvitesPage() {
   }
 
   const [createOpen, setCreateOpen] = createSignal(false)
+  const [email, setEmail] = createSignal("")
   const [role, setRole] = createSignal("")
   const [grants, setGrants] = createSignal<Record<string, string>>({})
   const [expiresIn, setExpiresIn] = createSignal("7d")
@@ -107,7 +108,9 @@ export function InvitesPage() {
             .filter(([, r]) => r)
             .map(([node_id, r]) => ({ node_id, role: r }))
       const uses = maxUses() === "unlimited" ? null : Number(maxUses())
+      const trimmedEmail = email().trim()
       return api.createInvite(view().path, {
+        ...(trimmedEmail ? { email: trimmedEmail } : {}),
         ...(externalAuthorizer() || !role() ? {} : { role: role() }),
         max_uses: uses,
         expires_in: expiresIn(),
@@ -116,6 +119,7 @@ export function InvitesPage() {
     },
     onSuccess: async (invite) => {
       setCreated(invite)
+      setEmail("")
       setGrants({})
       setRole("")
       setError(null)
@@ -242,6 +246,9 @@ export function InvitesPage() {
                       <tr>
                         <td class="px-4 py-3 font-mono text-xs text-text">
                           {inv.token_prefix}…
+                          <Show when={inv.email}>
+                            <div class="mt-0.5 font-sans text-xs text-text-2">For {inv.email}</div>
+                          </Show>
                           <Show when={inv.grants.length > 0}>
                             <div class="mt-0.5 font-sans text-xs text-muted">
                               + {inv.grants.map((g) => `${g.role} on ${childName(g.node_id)}`).join(", ")}
@@ -296,6 +303,19 @@ export function InvitesPage() {
             </DialogHeader>
             <DialogBody>
               <ErrorAlert error={error()} onDismiss={() => setError(null)} />
+
+              <Field name="invite_email">
+                <FieldLabel>Email (optional)</FieldLabel>
+                <Input
+                  type="email"
+                  value={email()}
+                  onValueChange={setEmail}
+                  placeholder="alice@example.com"
+                />
+                <FieldDescription>
+                  When set, only a signed-in user with this verified email can redeem the invite.
+                </FieldDescription>
+              </Field>
 
               <Show when={!externalAuthorizer()}>
                 <Field name="invite_role">

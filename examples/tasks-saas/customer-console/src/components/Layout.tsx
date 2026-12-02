@@ -106,7 +106,7 @@ function nodePages(level: Level): NavItem[] {
       icon: "settings",
       label: "Settings",
       group: "admin",
-      check: get(`${at}/membership`),
+      check: get(`${at}/membership/bindings`),
     },
   ]
 

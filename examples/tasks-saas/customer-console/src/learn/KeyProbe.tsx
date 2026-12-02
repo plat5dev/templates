@@ -68,7 +68,7 @@ export function KeyProbe() {
     if (!k) return
     void run(async () => {
       const parts = [
-        "A personal key (plat5-uk-1-…) passes on both: it acts as you across your orgs. An org-scoped member key or service account key (plat5-mk-1-…) is 403 on the user route and works only in its own org. A 401 means the key is unknown or revoked.",
+        "A personal key (plat5-uk-1-…) passes on both: it acts as you across your orgs. An org-scoped member key (plat5-mk-1-…) or service account key (plat5-sa-1-…) is 403 on the user route and works only in its own org. A 401 means the key is unknown or revoked.",
         "",
       ]
       for (const p of ["/user", `${org}/membership`]) {

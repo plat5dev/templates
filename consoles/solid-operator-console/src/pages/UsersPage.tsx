@@ -180,6 +180,9 @@ function FoundUsers(props: { issuer: string; subject: string }) {
                         >
                           {u.name ?? <span class="font-normal text-muted">(no name yet)</span>}
                         </Link>
+                        <Show when={u.email}>
+                          <div class="mt-0.5 text-xs text-muted">{u.email}</div>
+                        </Show>
                       </td>
                       <td class="px-4 py-3 whitespace-nowrap">
                         <Id value={u.id} />

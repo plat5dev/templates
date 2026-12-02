@@ -1245,6 +1245,9 @@ function MembersTab(props: { node: Node; onPurged: () => void }) {
                     <tr class="transition-colors hover:bg-surface-2/50">
                       <td class="px-4 py-3">
                         <MemberCell rootId={props.node.id} id={m.id} name={m.name} type={m.type} />
+                        <Show when={m.email}>
+                          <div class="mt-0.5 text-xs text-muted">{m.email}</div>
+                        </Show>
                       </td>
                       <td class="px-4 py-3 text-xs text-text-2 whitespace-nowrap">
                         {m.type === "user" ? "user" : "service account"}
@@ -1467,6 +1470,9 @@ function InvitesTab(props: { node: Node; onPurged: () => void }) {
                     <tr>
                       <td class="px-4 py-3 whitespace-nowrap">
                         <code class="text-xs text-text">{inv.token_prefix}…</code>
+                        <Show when={inv.email}>
+                          <div class="mt-0.5 text-xs text-muted">For {inv.email}</div>
+                        </Show>
                       </td>
                       <td class="px-4 py-3 text-xs">
                         <span class="font-medium text-text">{inv.role ?? "—"}</span>

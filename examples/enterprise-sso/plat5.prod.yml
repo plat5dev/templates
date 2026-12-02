@@ -1,9 +1,9 @@
 # Production overlay for enterprise-sso.
 # Usage: plat5 apply -f plat5.yml -f plat5.prod.yml
+identity:
+  url: http://identity.prod.internal:3000
+audit:
+  url: http://audit.prod.internal:3002
 services:
-  identity:
-    url: http://identity.prod.internal:3000
-  audit:
-    url: http://audit.prod.internal:3002
   service:
     url: http://service.prod.internal:3000
