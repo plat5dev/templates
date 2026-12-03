@@ -1,7 +1,9 @@
 import { Link } from "@tanstack/solid-router"
-import { Show } from "solid-js"
+import { For, Show } from "solid-js"
 import { ApiError } from "../api/client"
+import { login } from "../auth/oidc"
 import { CopyButton } from "./ui/Badge"
+import { Button } from "./ui/Button"
 
 function reason(body: unknown): string | null {
   const details = (body as { error?: { details?: { reason?: unknown } } } | null)?.error?.details
@@ -13,7 +15,7 @@ const hints: Record<number, string> = {
   503: "The gateway's IdP keys, authorizer, operator log, identity, or the service behind it is unavailable.",
 }
 
-/** Shows the Plat5 error envelope and X-Request-ID (linked to the operator log). */
+/** Shows the Plat5 error envelope, `details.fields`, `401` re-auth prompt, and `X-Request-ID`. */
 export function ErrorAlert(props: { error: unknown; onDismiss?: () => void }) {
   const apiErr = () => (props.error instanceof ApiError ? props.error : null)
   const plainMessage = () => (props.error instanceof Error ? props.error.message : String(props.error))
@@ -34,17 +36,47 @@ export function ErrorAlert(props: { error: unknown; onDismiss?: () => void }) {
           {(err) => {
             const errReason = () => reason(err().body)
             const hint = () => hints[err().status]
+            const fields = () => err().fieldErrors
             return (
               <>
                 <div class="break-words">
                   <span class="mr-2 font-mono text-xs font-semibold text-danger">{err().code}</span>
                   <span class="font-medium text-text">{err().message}</span>
                 </div>
+
+                <Show when={fields().length > 0}>
+                  <ul class="list-disc space-y-0.5 pl-5 text-xs text-text-2">
+                    <For each={fields()}>
+                      {(f) => (
+                        <li class="break-words">
+                          <Show when={f.path}>
+                            <code class="mr-1.5 rounded bg-surface-2 px-1 py-0.5 font-mono text-text">{f.path}</code>
+                          </Show>
+                          <span>{f.message}</span>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </Show>
+
                 <Show when={hint()}>
                   <div class="text-xs text-text-2">{hint()}</div>
                 </Show>
+
+                <Show when={err().status === 401}>
+                  <div class="pt-0.5">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => void login(`${window.location.pathname}${window.location.search}`)}
+                    >
+                      Sign in again
+                    </Button>
+                  </div>
+                </Show>
+
                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-text-2">
-                  <span>HTTP {err().status}</span>
+                  <span>{err().isNetworkError ? "Offline / unreachable" : `HTTP ${err().status}`}</span>
                   <Show when={errReason()}>
                     <span>·</span>
                     <span>reason={errReason()}</span>

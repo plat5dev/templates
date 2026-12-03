@@ -71,7 +71,7 @@ export function RedeemDialog(props: { open: boolean; onOpenChange: (open: boolea
           <DialogHeader>
             <DialogTitle>Redeem an invite</DialogTitle>
             <DialogDescription>
-              Join an organization or project with a link someone shared with you.
+              Join a workspace with a link someone shared with you.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>

@@ -1,4 +1,4 @@
-# The API's routes (https://github.com/plat5dev/plat5/blob/master/docs/reference/config/services.md):
+# The API's routes (https://github.com/plat5dev/plat5/blob/master/docs/reference/config/plat5-yml.md):
 # - Wraps POST /orgs and POST /orgs/{organization}/projects to call identity
 #   internally and synchronously bootstrap Topaz relations before returning 201.
 # - Serves project-scoped documents with record-level Topaz authorization

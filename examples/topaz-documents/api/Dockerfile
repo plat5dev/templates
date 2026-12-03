@@ -1,10 +1,10 @@
 # ======================================================================
 # Local Stage for development
-FROM golang:1.27-trixie AS local
+FROM golang:1.25-bookworm AS local
 
 WORKDIR /app
 
-RUN go install github.com/air-verse/air@v1.67.4
+RUN go install github.com/air-verse/air@v1.62.0
 # sqlite3, to look in the database or reset the lifecycle cursor (README).
 RUN apt-get update && apt-get install -y --no-install-recommends sqlite3 \
     && rm -rf /var/lib/apt/lists/*
@@ -22,7 +22,7 @@ CMD ["air", "-c", ".air.toml"]
 
 # ======================================================================
 # Builder Stage
-FROM golang:1.27-trixie AS builder
+FROM golang:1.25-bookworm AS builder
 
 WORKDIR /app
 
@@ -41,7 +41,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 # ======================================================================
 # Prod Stage
-FROM debian:trixie-slim AS prod
+FROM debian:bookworm-slim AS prod
 
 WORKDIR /app
 

@@ -323,7 +323,7 @@ export function InvitesPage() {
                   <RoleSelect
                     roles={roles()}
                     allowEmpty
-                    emptyLabel="No root role (project grants only)"
+                    emptyLabel={childMeta() ? `No root role (${childMeta()!.label.toLowerCase()} grants only)` : "No root role"}
                     value={role()}
                     onChange={setRole}
                   />

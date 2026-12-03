@@ -1,2 +1,3 @@
 include:
   - idp/docker-compose.yml
+  - authorizer/docker-compose.yml

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -81,17 +82,24 @@ func (h *nodeWrapperHandler) createOrg(c fiber.Ctx) error {
 	return relayResponse(c, status, headers, raw)
 }
 
+func isSafePathSegment(s string) bool {
+	if s == "" || s == "." || s == ".." {
+		return false
+	}
+	return !strings.ContainsAny(s, "/\\?#%\x00")
+}
+
 func (h *nodeWrapperHandler) createProject(c fiber.Ctx) error {
-	orgID := c.Params("org_id")
-	memberID := c.Get("X-Plat5-Member-Id")
-	if orgID == "" || memberID == "" {
+	orgID := strings.TrimSpace(c.Params("org_id"))
+	memberID := strings.TrimSpace(c.Get("X-Plat5-Member-Id"))
+	if !isSafePathSegment(orgID) || memberID == "" {
 		return errInvalidRequest()
 	}
 
 	status, headers, raw, err := h.forwardJSON(
 		c.Context(),
 		http.MethodPost,
-		h.identityURL+"/nodes/"+orgID+"/children/project",
+		h.identityURL+"/nodes/"+url.PathEscape(orgID)+"/children/project",
 		c.Body(),
 		map[string]string{
 			"X-Plat5-Member-Id": memberID,

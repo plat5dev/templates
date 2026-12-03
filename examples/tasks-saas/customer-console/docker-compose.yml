@@ -10,7 +10,7 @@ services:
       service.name: customer-console
       service.namespace: customer-console
     ports:
-      - "3001:3001"
+      - "${PLAT5_BIND_HOST:-127.0.0.1}:3001:3001"
     environment:
       VITE_GATEWAY_URL: ${PLAT5_GATEWAY_URL:-http://localhost:5400}
       VITE_AUTH_ISSUER: ${PLAT5_AUTH_URL:-http://localhost:5401}

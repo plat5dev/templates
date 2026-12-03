@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import { api } from "../api/endpoints"
 import { queries, queryKeys } from "../api/queries"
+import { getKind } from "../api/tree"
 import type { CreatedKey } from "../api/types"
 import { ErrorAlert } from "../components/ErrorAlert"
 import { Icon } from "../components/icons"
@@ -29,6 +30,7 @@ import { useRouteChecks } from "../org/routeChecks"
 export function MemberKeysPage() {
   const org = useNodeView()
   const queryClient = useQueryClient()
+  const rootLabelLower = () => getKind(org().kind).label.toLowerCase()
 
   const [createOpen, setCreateOpen] = createSignal(false)
   const [name, setName] = createSignal("")
@@ -80,7 +82,7 @@ export function MemberKeysPage() {
   async function onRevoke(id: string) {
     const yes = await confirm({
       title: "Revoke this member key?",
-      description: "Any bot or script using this key will immediately lose access to this organization.",
+      description: `Any bot or script using this key will immediately lose access to this ${rootLabelLower()}.`,
       confirmLabel: "Revoke key",
       danger: true,
     })
@@ -93,7 +95,7 @@ export function MemberKeysPage() {
       <NodeHead
         title="API keys"
         section="membership/keys"
-        lede="Keys that act as you only inside this organization. They are deleted automatically if you leave or are removed."
+        lede={`Keys that act as you only inside this ${rootLabelLower()}. They are deleted automatically if you leave or are removed.`}
         actions={
           <Show when={can.create}>
             <Button
@@ -139,7 +141,7 @@ export function MemberKeysPage() {
           <div class="rounded-xl border border-rule bg-surface">
             <EmptyState
               title="No member keys yet"
-              description="Create a key to let a bot or script act as you inside this organization only."
+              description={`Create a key to let a bot or script act as you inside this ${rootLabelLower()} only.`}
               action={
                 <Show when={can.create}>
                   <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
@@ -166,7 +168,7 @@ export function MemberKeysPage() {
             <DialogHeader>
               <DialogTitle>New member key</DialogTitle>
               <DialogDescription>
-                Acts with your roles only inside {org().name}. Org admins can view and revoke it.
+                Acts with your roles only inside {org().name}. Admins can view and revoke it.
               </DialogDescription>
             </DialogHeader>
             <DialogBody>

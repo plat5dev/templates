@@ -11,6 +11,9 @@ services:
       INTERNAL_PORT: 3001
       SERVICE_NAME: [[.ServiceName]]
       ROUTE_PREFIX: /[[.ServiceName]]
+      UPSTREAM_SIGNING_PUBLIC_KEYS: ${UPSTREAM_SIGNING_PUBLIC_KEYS:-}
+      OPERATOR_SIGNING_PUBLIC_KEYS: ${OPERATOR_SIGNING_PUBLIC_KEYS:-}
+      REQUIRE_UPSTREAM_SIGNATURE: ${REQUIRE_UPSTREAM_SIGNATURE:-false}
     volumes:
       - ./src:/app/src
     healthcheck:

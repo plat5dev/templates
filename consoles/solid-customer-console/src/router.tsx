@@ -48,9 +48,10 @@ const indexRoute = createRoute({
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
-  validateSearch: (search: Record<string, unknown>): { from?: string; invite?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { from?: string; invite?: string; expired?: string } => ({
     from: typeof search.from === "string" ? search.from : undefined,
     invite: typeof search.invite === "string" ? search.invite : undefined,
+    expired: typeof search.expired === "string" ? search.expired : undefined,
   }),
   component: LoginPage,
 })

@@ -11,4 +11,9 @@ services:
     internal_url: http://operator-audit:8005
 
 authorizer:
-  mode: disabled
+  mode: authzen
+
+policy_claims:
+  - roles
+  - amr
+  - idp_connection

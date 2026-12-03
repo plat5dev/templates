@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -408,8 +409,37 @@ func (h *documentHandler) listShares(c fiber.Ctx) error {
 	return c.JSON(fiber.Map{"shares": shares})
 }
 
+// documentRoles summarizes document-level membership from Topaz relations.
+type documentRoles struct {
+	owners  map[string]bool
+	editors map[string]bool
+}
+
+func summarizeDocumentRoles(rels []topazRelation) documentRoles {
+	r := documentRoles{
+		owners:  map[string]bool{},
+		editors: map[string]bool{},
+	}
+	for _, rel := range rels {
+		if rel.SubjectType != "member" {
+			continue
+		}
+		switch rel.Relation {
+		case "owner":
+			r.owners[rel.SubjectID] = true
+		case "editor":
+			r.editors[rel.SubjectID] = true
+		}
+	}
+	return r
+}
+
 func (h *documentHandler) createShare(c fiber.Ctx) error {
 	projectID, docID := c.Params("project_id"), c.Params("doc_id")
+	callerID := strings.TrimSpace(c.Get("X-Plat5-Member-Id"))
+	if callerID == "" {
+		return errInvalidRequest()
+	}
 	doc, err := h.store.get(c.Context(), projectID, docID)
 	if err != nil {
 		return errDB(err)
@@ -445,6 +475,31 @@ func (h *documentHandler) createShare(c fiber.Ctx) error {
 	}
 
 	resID := documentResourceID(projectID, docID)
+	rels, err := h.topaz.ListRelations(c.Context(), "document", resID)
+	if err != nil {
+		return errUnavailable(err)
+	}
+	roles := summarizeDocumentRoles(rels)
+	callerIsOwner := roles.owners[callerID]
+	callerIsEditor := roles.editors[callerID]
+	if !callerIsOwner && !callerIsEditor {
+		return errForbidden("You do not have permission to manage shares on this document.")
+	}
+	// Prevent privilege escalation: only an existing owner may grant owner access
+	// or modify an existing owner's share.
+	if !callerIsOwner && (relation == "owner" || roles.owners[memberID]) {
+		return errForbidden("Only document owners can grant or modify owner access.")
+	}
+
+	// Verify target member belongs to this project/organization before sharing.
+	decisions, err := h.topaz.EvaluateBatch(c.Context(), memberID, "project_read", "project", []string{projectID})
+	if err != nil {
+		return errUnavailable(err)
+	}
+	if len(decisions) == 0 || !decisions[0] {
+		return errInvalid("member_id", "Target member does not have access to this project.")
+	}
+
 	if err := h.topaz.SetObject(c.Context(), "member", memberID); err != nil {
 		return errUnavailable(err)
 	}
@@ -463,6 +518,10 @@ func (h *documentHandler) createShare(c fiber.Ctx) error {
 
 func (h *documentHandler) deleteShare(c fiber.Ctx) error {
 	projectID, docID, memberID := c.Params("project_id"), c.Params("doc_id"), c.Params("member_id")
+	callerID := strings.TrimSpace(c.Get("X-Plat5-Member-Id"))
+	if callerID == "" {
+		return errInvalidRequest()
+	}
 	doc, err := h.store.get(c.Context(), projectID, docID)
 	if err != nil {
 		return errDB(err)
@@ -471,14 +530,44 @@ func (h *documentHandler) deleteShare(c fiber.Ctx) error {
 		return errNotFound("document", docID)
 	}
 	relation := c.Query("relation")
+	if relation != "" && !shareRelations[relation] {
+		return errInvalid("relation", "Relation must be viewer, editor, or owner.")
+	}
+
 	resID := documentResourceID(projectID, docID)
-	targets := []string{"viewer", "editor", "owner"}
+	rels, err := h.topaz.ListRelations(c.Context(), "document", resID)
+	if err != nil {
+		return errUnavailable(err)
+	}
+	roles := summarizeDocumentRoles(rels)
+	callerIsOwner := roles.owners[callerID]
+	callerIsEditor := roles.editors[callerID]
+	if !callerIsOwner && !callerIsEditor {
+		return errForbidden("You do not have permission to manage shares on this document.")
+	}
+
+	targetIsOwner := roles.owners[memberID]
+	var targets []string
 	if relation != "" {
-		if !shareRelations[relation] {
-			return errInvalid("relation", "Relation must be viewer, editor, or owner.")
+		if relation == "owner" && !callerIsOwner {
+			return errForbidden("Only document owners can revoke owner access.")
 		}
 		targets = []string{relation}
+	} else {
+		if targetIsOwner && !callerIsOwner {
+			return errForbidden("Only document owners can revoke owner access.")
+		}
+		if callerIsOwner {
+			targets = []string{"viewer", "editor", "owner"}
+		} else {
+			targets = []string{"viewer", "editor"}
+		}
 	}
+
+	if targetIsOwner && slices.Contains(targets, "owner") && len(roles.owners) <= 1 {
+		return errConflict("LAST_OWNER", "Cannot remove the last owner of a document.")
+	}
+
 	for _, rel := range targets {
 		if err := h.topaz.DeleteRelation(c.Context(), topazRelation{
 			ObjectType:  "document",

@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/solid-router"
 import { createSignal, onSettled, Show } from "solid-js"
 import { useAuth } from "../auth/AuthContext"
-import { completeLogin } from "../auth/oidc"
+import { completeLogin, safeReturnTo } from "../auth/oidc"
 import { ErrorAlert } from "../components/ErrorAlert"
 import { Card, CardBody, LoadingState } from "../components/ui/Badge"
 import { buttonClass } from "../components/ui/Button"
@@ -16,7 +16,7 @@ export function CallbackPage() {
     void completeLogin(window.location.href)
       .then((returnTo) => {
         refresh()
-        const target = returnTo && returnTo.startsWith("/") ? returnTo : "/"
+        const target = safeReturnTo(returnTo)
         void navigate({ to: target as never, replace: true })
       })
       .catch((err: unknown) => {

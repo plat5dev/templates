@@ -2,12 +2,18 @@ package main
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -18,9 +24,13 @@ import (
 )
 
 const (
-	fallbackValidation = "That doesn't look right."
+	fallbackValidation = "Invalid request parameters."
 	defaultPageLimit   = 50
 	maxPageLimit       = 100
+
+	headerSignature     = "X-Plat5-Signature"
+	headerContentDigest = "Content-Digest"
+	maxSignatureSkewSec = int64(60)
 
 	auditDetailsHeader = "X-Plat5-Audit-Details"
 	auditCreatedHeader = "X-Plat5-Audit-Created"
@@ -127,6 +137,28 @@ func errInternal(errorType string, cause error) *apiError {
 
 func errDB(cause error) *apiError { return errInternal("db", cause) }
 
+func errUnauthorized(reason string) *apiError {
+	return &apiError{
+		Status:  fiber.StatusUnauthorized,
+		Type:    "invalid_request_error",
+		Code:    "UNAUTHORIZED",
+		Message: "Authentication required.",
+		Details: map[string]any{"reason": reason},
+	}
+}
+
+func errForbidden(message string) *apiError {
+	if message == "" {
+		message = "You do not have permission to perform this action."
+	}
+	return &apiError{
+		Status:  fiber.StatusForbidden,
+		Type:    "invalid_request_error",
+		Code:    "FORBIDDEN",
+		Message: message,
+	}
+}
+
 func errUnavailable(cause error) *apiError {
 	return &apiError{
 		Status:    fiber.StatusServiceUnavailable,
@@ -157,6 +189,13 @@ func errorHandler(c fiber.Ctx, err error) error {
 		return fiber.DefaultErrorHandler(c, err)
 	case errors.As(err, &fe) && fe.Code == fiber.StatusNotFound:
 		e = errNotFound("resource", nil)
+	case errors.As(err, &fe) && fe.Code == fiber.StatusRequestEntityTooLarge:
+		e = &apiError{
+			Status:  fiber.StatusRequestEntityTooLarge,
+			Type:    "invalid_request_error",
+			Code:    "PAYLOAD_TOO_LARGE",
+			Message: "Request body is too large.",
+		}
 	default:
 		e = errInternal("internal", err)
 	}
@@ -358,4 +397,197 @@ func encodeAuditDetails(d auditDetails) (string, error) {
 		return "", fmt.Errorf("audit details are %d bytes, over %d", b.Len(), auditMaxBytes)
 	}
 	return b.String(), nil
+}
+
+// Opt-in X-Plat5-Signature v2 Ed25519 verification middleware (S-2).
+
+type signatureVerifier struct {
+	customerKeys map[string]ed25519.PublicKey
+	operatorKeys map[string]ed25519.PublicKey
+	now          func() time.Time
+}
+
+func newSignatureVerifierFromEnv(getenv func(string) string) (*signatureVerifier, error) {
+	cust, err := parsePublicKeys(getenv("UPSTREAM_SIGNING_PUBLIC_KEYS"))
+	if err != nil {
+		return nil, fmt.Errorf("UPSTREAM_SIGNING_PUBLIC_KEYS: %w", err)
+	}
+	oper, err := parsePublicKeys(getenv("OPERATOR_SIGNING_PUBLIC_KEYS"))
+	if err != nil {
+		return nil, fmt.Errorf("OPERATOR_SIGNING_PUBLIC_KEYS: %w", err)
+	}
+	reqRaw := strings.ToLower(strings.TrimSpace(getenv("REQUIRE_UPSTREAM_SIGNATURE")))
+	requireSig := reqRaw == "true" || reqRaw == "1"
+	if reqRaw != "" && !requireSig && reqRaw != "false" && reqRaw != "0" {
+		return nil, fmt.Errorf("REQUIRE_UPSTREAM_SIGNATURE=%q: want true or false", reqRaw)
+	}
+	if requireSig && len(cust) == 0 && len(oper) == 0 {
+		return nil, errors.New("REQUIRE_UPSTREAM_SIGNATURE=true requires UPSTREAM_SIGNING_PUBLIC_KEYS or OPERATOR_SIGNING_PUBLIC_KEYS")
+	}
+	return &signatureVerifier{customerKeys: cust, operatorKeys: oper, now: time.Now}, nil
+}
+
+func (v *signatureVerifier) enabled() bool {
+	return v != nil && (len(v.customerKeys) > 0 || len(v.operatorKeys) > 0)
+}
+
+func (v *signatureVerifier) middleware() fiber.Handler {
+	return func(c fiber.Ctx) error {
+		if !v.enabled() || strings.HasPrefix(c.Path(), "/health/") {
+			return c.Next()
+		}
+		if err := v.verifyFiber(c); err != nil {
+			return errUnauthorized("invalid_upstream_signature")
+		}
+		return c.Next()
+	}
+}
+
+func (v *signatureVerifier) verifyFiber(c fiber.Ctx) error {
+	plane, kid, ts, sig, err := parseSignatureV2(c.Get(headerSignature))
+	if err != nil {
+		return err
+	}
+	var pub ed25519.PublicKey
+	if plane == "customer" {
+		pub = v.customerKeys[kid]
+	} else {
+		pub = v.operatorKeys[kid]
+	}
+	if len(pub) != ed25519.PublicKeySize {
+		return errors.New("unknown key or wrong plane")
+	}
+	diff := v.now().UTC().Unix() - ts
+	if diff < -maxSignatureSkewSec || diff > maxSignatureSkewSec {
+		return errors.New("signature expired")
+	}
+	auth := strings.ToLower(strings.TrimSpace(c.Host()))
+	if auth == "" {
+		return errors.New("missing authority")
+	}
+	digest := strings.TrimSpace(c.Get(headerContentDigest))
+	if digest != "" {
+		sum := sha256.Sum256(c.Body())
+		expected := "sha-256=:" + base64.StdEncoding.EncodeToString(sum[:]) + ":"
+		if subtle.ConstantTimeCompare([]byte(digest), []byte(expected)) != 1 {
+			return errors.New("content digest mismatch")
+		}
+	}
+	type hdr struct{ k, v string }
+	var p5 []hdr
+	for k, vals := range c.GetReqHeaders() {
+		low := strings.ToLower(k)
+		if strings.HasPrefix(low, "x-plat5-") && low != "x-plat5-signature" {
+			for _, val := range vals {
+				p5 = append(p5, hdr{low, val})
+			}
+		}
+	}
+	sort.Slice(p5, func(i, j int) bool {
+		if p5[i].k != p5[j].k {
+			return p5[i].k < p5[j].k
+		}
+		return p5[i].v < p5[j].v
+	})
+	var b strings.Builder
+	fmt.Fprintf(&b, "v2\n%s\n%s\n%d\n%s\n%s\n%s\n%s\n%s\n",
+		plane, kid, ts, auth, strings.ToUpper(c.Method()), string(c.Request().RequestURI()), c.Get("X-Request-ID"), digest)
+	for _, h := range p5 {
+		b.WriteString(h.k + ":" + h.v + "\n")
+	}
+	if !ed25519.Verify(pub, []byte(b.String()), sig) {
+		return errors.New("invalid signature")
+	}
+	return nil
+}
+
+func parseSignatureV2(raw string) (plane, kid string, ts int64, sig []byte, err error) {
+	parts := strings.Split(strings.TrimSpace(raw), ",")
+	if len(parts) != 5 || parts[0] != "v2" {
+		return "", "", 0, nil, errors.New("malformed signature header")
+	}
+	seen := map[string]bool{}
+	for _, part := range parts[1:] {
+		k, val, ok := strings.Cut(part, "=")
+		if !ok || seen[k] {
+			return "", "", 0, nil, errors.New("malformed signature field")
+		}
+		seen[k] = true
+		switch k {
+		case "plane":
+			if val != "customer" && val != "operator" {
+				return "", "", 0, nil, errors.New("invalid plane")
+			}
+			plane = val
+		case "kid":
+			if !validKID(val) {
+				return "", "", 0, nil, errors.New("invalid kid")
+			}
+			kid = val
+		case "t":
+			n, perr := strconv.ParseInt(val, 10, 64)
+			if perr != nil || n <= 0 {
+				return "", "", 0, nil, errors.New("invalid timestamp")
+			}
+			ts = n
+		case "sig":
+			dec, derr := base64.RawURLEncoding.DecodeString(val)
+			if derr != nil || len(dec) != ed25519.SignatureSize {
+				return "", "", 0, nil, errors.New("invalid sig")
+			}
+			sig = dec
+		default:
+			return "", "", 0, nil, errors.New("unknown signature field")
+		}
+	}
+	return plane, kid, ts, sig, nil
+}
+
+func parsePublicKeys(raw string) (map[string]ed25519.PublicKey, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	out := map[string]ed25519.PublicKey{}
+	for _, item := range strings.Split(raw, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		kid, b64, hasEq := strings.Cut(item, "=")
+		if hasEq {
+			kid, b64 = strings.TrimSpace(kid), strings.TrimSpace(b64)
+			if !validKID(kid) {
+				return nil, fmt.Errorf("invalid kid %q", kid)
+			}
+		} else {
+			kid, b64 = "", item
+		}
+		pub, err := base64.RawURLEncoding.DecodeString(b64)
+		if err != nil || len(pub) != ed25519.PublicKeySize {
+			return nil, errors.New("public key must be base64url-encoded 32-byte Ed25519 key")
+		}
+		if kid == "" {
+			sum := sha256.Sum256(pub)
+			kid = hex.EncodeToString(sum[:8])
+		}
+		if _, dup := out[kid]; dup {
+			return nil, fmt.Errorf("duplicate kid %q", kid)
+		}
+		out[kid] = ed25519.PublicKey(pub)
+	}
+	return out, nil
+}
+
+func validKID(s string) bool {
+	if len(s) == 0 || len(s) > 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
 }

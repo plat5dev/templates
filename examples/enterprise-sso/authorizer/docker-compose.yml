@@ -1,0 +1,15 @@
+services:
+  cerbos:
+    image: ghcr.io/cerbos/cerbos:0.51.0
+    command: ["server", "--config=/config/config.yaml"]
+    ports:
+      - "${PLAT5_BIND_HOST:-127.0.0.1}:${CERBOS_PORT:-3592}:3592"
+    volumes:
+      - ./config.yaml:/config/config.yaml:ro
+      - ./policies:/policies:ro
+    healthcheck:
+      test: ["CMD", "/cerbos", "healthcheck", "--insecure"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped

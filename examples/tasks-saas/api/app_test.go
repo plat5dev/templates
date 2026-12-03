@@ -4,17 +4,23 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
@@ -106,6 +112,7 @@ func newTestApp(t *testing.T) *testApp {
 	app := newApp(
 		newTaskHandler(newTaskStore(sqlDB), newAccessClient(srv.URL+"/"), testPermission),
 		newProfileHandler(newProfileStore(sqlDB)),
+		nil,
 	)
 	return &testApp{
 		t:        t,
@@ -335,5 +342,93 @@ func TestOpenDBWALAndSpecialPathChars(t *testing.T) {
 	}
 	if !strings.EqualFold(mode, "wal") {
 		t.Fatalf("journal_mode = %q, want wal", mode)
+	}
+}
+
+func TestSignatureVerificationV2AndBodyLimit(t *testing.T) {
+	if _, err := newSignatureVerifierFromEnv(func(k string) string {
+		if k == "REQUIRE_UPSTREAM_SIGNATURE" {
+			return "true"
+		}
+		return ""
+	}); err == nil {
+		t.Fatal("expected error when REQUIRE_UPSTREAM_SIGNATURE=true without keys")
+	}
+
+	custPriv := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{5}, ed25519.SeedSize))
+	custPub := custPriv.Public().(ed25519.PublicKey)
+	now := time.Unix(1700000000, 0).UTC()
+	verifier, err := newSignatureVerifierFromEnv(func(k string) string {
+		if k == "UPSTREAM_SIGNING_PUBLIC_KEYS" {
+			return "k1=" + base64.RawURLEncoding.EncodeToString(custPub)
+		}
+		return ""
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifier.now = func() time.Time { return now }
+
+	sqlDB, err := openDB(context.Background(), filepath.Join(t.TempDir(), "sig.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+
+	app := newApp(
+		newTaskHandler(newTaskStore(sqlDB), newAccessClient("http://unused"), testPermission),
+		newProfileHandler(newProfileStore(sqlDB)),
+		verifier,
+	)
+
+	sign := func(plane, method, path string, body []byte, p5 map[string]string) *http.Request {
+		req := httptest.NewRequest(method, "http://api:3000"+path, bytes.NewReader(body))
+		req.Host = "api:3000"
+		req.Header.Set("X-Request-ID", "req-sig")
+		digest := ""
+		if len(body) > 0 {
+			req.Header.Set("Content-Type", "application/json")
+			sum := sha256.Sum256(body)
+			digest = "sha-256=:" + base64.StdEncoding.EncodeToString(sum[:]) + ":"
+			req.Header.Set(headerContentDigest, digest)
+		}
+		type kv struct{ k, v string }
+		var sorted []kv
+		for k, v := range p5 {
+			req.Header.Set(k, v)
+			sorted = append(sorted, kv{strings.ToLower(k), v})
+		}
+		sort.Slice(sorted, func(i, j int) bool { return sorted[i].k < sorted[j].k })
+		var b strings.Builder
+		fmt.Fprintf(&b, "v2\n%s\nk1\n%d\napi:3000\n%s\n%s\nreq-sig\n%s\n", plane, now.Unix(), method, path, digest)
+		for _, h := range sorted {
+			b.WriteString(h.k + ":" + h.v + "\n")
+		}
+		sig := ed25519.Sign(custPriv, []byte(b.String()))
+		req.Header.Set(headerSignature, fmt.Sprintf("v2,plane=%s,kid=k1,t=%d,sig=%s", plane, now.Unix(), base64.RawURLEncoding.EncodeToString(sig)))
+		return req
+	}
+
+	body := []byte(`{"title":"Signed task"}`)
+	res, err := app.Test(sign("customer", http.MethodPost, tasksPath, body, map[string]string{"X-Plat5-Member-Id": testMember}))
+	if err != nil || res.StatusCode != http.StatusCreated {
+		t.Fatalf("valid signed POST: %v %d", err, res.StatusCode)
+	}
+	res, err = app.Test(sign("operator", http.MethodGet, tasksPath, nil, map[string]string{"X-Plat5-Member-Id": testMember}))
+	if err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("wrong plane: %v %d, want 401", err, res.StatusCode)
+	}
+	// BodyLimit enforced (1 MiB): fasthttp rejects oversized bodies before reaching handlers.
+	oversized := `{"bio":"` + strings.Repeat("a", maxBodyBytes+64) + `"}`
+	bigReq := httptest.NewRequest(http.MethodPut, profilePath, strings.NewReader(oversized))
+	bigReq.Header.Set("Content-Type", "application/json")
+	bigReq.Header.Set("X-Plat5-User-Id", testUser)
+	bigApp := newApp(
+		newTaskHandler(newTaskStore(sqlDB), newAccessClient("http://unused"), testPermission),
+		newProfileHandler(newProfileStore(sqlDB)),
+		nil,
+	)
+	if bigRes, bigErr := bigApp.Test(bigReq); bigErr == nil && bigRes.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized body: got status %d, err=%v; want rejection", bigRes.StatusCode, bigErr)
 	}
 }

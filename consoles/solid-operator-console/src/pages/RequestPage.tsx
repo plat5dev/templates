@@ -1,6 +1,7 @@
 import { Link, useLocation, useNavigate } from "@tanstack/solid-router"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { send, type RawResponse } from "../api/client"
+import { rootKinds } from "../api/kinds"
 import { ErrorAlert } from "../components/ErrorAlert"
 import { Badge, Card, CardBody, CardHead, CopyButton, PageHead } from "../components/ui/Badge"
 import { Button } from "../components/ui/Button"
@@ -28,8 +29,12 @@ export function RequestPage() {
     ? search().method!
     : "GET"
 
+  const defaultTarget = rootKinds[0]
+    ? `/services/identity/nodes?kind=${encodeURIComponent(rootKinds[0])}`
+    : "/services/identity/nodes"
+
   const [method, setMethod] = createSignal(initialMethod)
-  const [rawTarget, setRawTarget] = createSignal(search().path ?? "/services/identity/nodes?kind=organization")
+  const [rawTarget, setRawTarget] = createSignal(search().path ?? defaultTarget)
   const [asMemberId, setAsMemberId] = createSignal(search().as ?? "")
   const [reason, setReason] = createSignal(search().reason ?? "")
   const [body, setBody] = createSignal("")
@@ -82,11 +87,7 @@ export function RequestPage() {
     try {
       setRes(await send(method(), target, payload, { asMember: member, reason: opReason }))
     } catch (err) {
-      setError(
-        new Error(
-          `No response from ${config.gatewayUrl}. Is it running, and is this origin in its CORS_ALLOWED_ORIGINS?`,
-        ),
-      )
+      setError(err)
       console.error(err)
     } finally {
       setBusy(false)

@@ -1,4 +1,4 @@
-# The API's routes (https://github.com/plat5dev/plat5/blob/master/docs/reference/config/services.md).
+# The API's routes (https://github.com/plat5dev/plat5/blob/master/docs/reference/config/plat5-yml.md).
 api:
   url: http://api:3000
   scopes:

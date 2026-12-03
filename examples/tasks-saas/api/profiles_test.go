@@ -68,3 +68,23 @@ func TestProfilePutAuditHeaders(t *testing.T) {
 		t.Fatalf("update put audit = %q", got)
 	}
 }
+
+func TestProfileEnforcesSelfUserHeader(t *testing.T) {
+	a := newTestApp(t)
+
+	// Missing X-Plat5-User-Id -> 400
+	res := a.doProfile("GET", "", withoutHeader("X-Plat5-User-Id"))
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("missing user header: got %d, want 400", res.StatusCode)
+	}
+
+	// Mismatched X-Plat5-User-Id -> 403
+	res = a.doProfile("GET", "", withHeader("X-Plat5-User-Id", "01jd8x3k7q00000000000000xx"))
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("mismatched GET: got %d, want 403", res.StatusCode)
+	}
+	res = a.doProfile("PUT", `{"bio":"hijack"}`, withHeader("X-Plat5-User-Id", "01jd8x3k7q00000000000000xx"))
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("mismatched PUT: got %d, want 403", res.StatusCode)
+	}
+}

@@ -19,12 +19,14 @@ export default defineConfig(({ command, mode }) => {
     }
   }
 
+  const host = process.env.PLAT5_BIND_HOST || "127.0.0.1"
+
   return {
     plugins: [tailwindcss(), solid()],
     optimizeDeps: {
       exclude: ["@ui-sdk/core"],
     },
-    server: { port: 5412, strictPort: true },
-    preview: { port: 5412, strictPort: true },
+    server: { host, port: 5412, strictPort: true },
+    preview: { host, port: 5412, strictPort: true },
   }
 })

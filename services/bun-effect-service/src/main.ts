@@ -1,55 +1,192 @@
+import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
+import {
+  MAX_BODY_BYTES,
+  buildAuditHeaders,
+  createSignatureVerifierFromEnv,
+  errInternal,
+  errInvalidRequest,
+  errNotFound,
+  errPayloadTooLarge,
+  errValidation,
+  errorResponse,
+  extractPlat5Context,
+  verifyRequestEffect,
+  type Plat5Error,
+  type SignatureVerifier,
+} from "./plat5.ts";
 
-const serviceName = process.env.SERVICE_NAME ?? "[[.ServiceName]]";
-const routePrefix = `/${(process.env.ROUTE_PREFIX ?? serviceName).replace(/^\/+|\/+$/g, "")}`;
-const port = Number(process.env.PORT ?? 3000);
-const internalPort = Number(process.env.INTERNAL_PORT ?? 3001);
+const MAX_NAME_LEN = 200;
+
+export interface ServiceConfig {
+  serviceName: string;
+  routePrefix: string;
+  verifier: SignatureVerifier | null;
+}
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-const routePattern = new RegExp(`^/[[.RootKind.Collection]]/([^/]+)${escapeRegex(routePrefix)}$`);
+function readBoundedBody(req: Request): Effect.Effect<Buffer, Plat5Error> {
+  if (req.method === "GET" || req.method === "HEAD") {
+    return Effect.succeed(Buffer.alloc(0));
+  }
+  return Effect.tryPromise({
+    try: async () => {
+      const ab = await req.arrayBuffer();
+      return Buffer.from(ab);
+    },
+    catch: () => errInvalidRequest("Unable to read request body."),
+  }).pipe(
+    Effect.flatMap((buf) =>
+      buf.length > MAX_BODY_BYTES ? Effect.fail(errPayloadTooLarge()) : Effect.succeed(buf),
+    ),
+  );
+}
 
-const program = Effect.sync(() => {
-  Bun.serve({
-    port,
-    fetch(req) {
+function decodeCreateItem(req: Request, rawBody: Buffer): Effect.Effect<{ name: string }, Plat5Error> {
+  return Effect.gen(function* () {
+    const contentType = (req.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase();
+    if (contentType !== "application/json") {
+      return yield* Effect.fail(errInvalidRequest("Content-Type must be application/json."));
+    }
+    if (rawBody.length === 0) {
+      return yield* Effect.fail(errInvalidRequest("Malformed JSON body."));
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawBody.toString("utf8"));
+    } catch {
+      return yield* Effect.fail(errInvalidRequest("Malformed JSON body."));
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return yield* Effect.fail(errInvalidRequest("Body must be a JSON object."));
+    }
+    const record = parsed as Record<string, unknown>;
+    for (const key of Object.keys(record)) {
+      if (key !== "name") {
+        return yield* Effect.fail(errValidation(key, `${key} is not a supported field.`));
+      }
+    }
+    if (typeof record.name !== "string" || record.name.trim() === "") {
+      return yield* Effect.fail(errValidation("name", "Name is required."));
+    }
+    const name = record.name.trim();
+    if ([...name].length > MAX_NAME_LEN) {
+      return yield* Effect.fail(errValidation("name", "Name is too long."));
+    }
+    return { name };
+  });
+}
+
+export function createPublicHandler(cfg: ServiceConfig): (req: Request) => Promise<Response> {
+  const prefix = `/${cfg.routePrefix.replace(/^\/+|\/+$/g, "")}`;
+  const escaped = escapeRegex(prefix);
+  const rootPattern = new RegExp(`^/[[.RootKind.Collection]]/([^/]+)${escaped}$`);
+  const itemsPattern = new RegExp(`^/[[.RootKind.Collection]]/([^/]+)${escaped}/items$`);
+
+  const handleRequest = (req: Request): Effect.Effect<Response, Plat5Error> =>
+    Effect.gen(function* () {
+      const rawBody = yield* readBoundedBody(req);
+      yield* verifyRequestEffect(req, rawBody, cfg.verifier);
+
       const url = new URL(req.url);
-      const match = req.method === "GET" ? url.pathname.match(routePattern) : null;
-      if (match) {
+      const p5 = extractPlat5Context(req);
+
+      const rootMatch = req.method === "GET" ? url.pathname.match(rootPattern) : null;
+      if (rootMatch) {
         return Response.json({
-          service: serviceName,
-          "[[.RootKind.Name]]_id": match[1],
-          member_id: req.headers.get("X-Plat5-Member-Id") ?? "",
+          service: cfg.serviceName,
+          "[[.RootKind.Name]]_id": rootMatch[1],
+          member_id: p5.memberId,
+          operator_id: p5.operatorId,
+          request_id: p5.requestId,
         });
       }
-      return Response.json(
-        {
-          error: {
-            type: "invalid_request_error",
-            code: "NOT_FOUND",
-            message: "Resource not found.",
-            request_id: req.headers.get("X-Request-ID") ?? null,
-            details: null,
+
+      const itemsMatch = req.method === "POST" ? url.pathname.match(itemsPattern) : null;
+      if (itemsMatch) {
+        const input = yield* decodeCreateItem(req, rawBody);
+        const id = randomUUID();
+        return Response.json(
+          {
+            id,
+            name: input.name,
+            "[[.RootKind.Name]]_id": itemsMatch[1],
+            created_by: p5.memberId,
           },
-        },
-        { status: 404 },
-      );
-    },
-  });
-
-  Bun.serve({
-    port: internalPort,
-    fetch(req) {
-      if (new URL(req.url).pathname === "/health/ready") {
-        return new Response("ok\n", { status: 200 });
+          {
+            status: 201,
+            headers: buildAuditHeaders({
+              createdId: id,
+              details: { item_id: id, name: input.name },
+            }),
+          },
+        );
       }
-      return new Response("not found\n", { status: 404 });
-    },
-  });
 
-  console.log(JSON.stringify({ msg: "service started", service: serviceName, port, internalPort }));
-});
+      return yield* Effect.fail(errNotFound());
+    });
 
-Effect.runSync(program);
+  return (req: Request) => {
+    const reqId = (req.headers.get("x-request-id") ?? "").trim();
+    const safeEffect = handleRequest(req).pipe(
+      Effect.catch((err) => Effect.succeed(errorResponse(err, reqId))),
+      Effect.catchDefect(() => Effect.succeed(errorResponse(errInternal(), reqId))),
+    );
+    return Effect.runPromise(safeEffect);
+  };
+}
+
+export function createInternalHandler(): (req: Request) => Response {
+  return (req: Request) => {
+    const { pathname } = new URL(req.url);
+    if (req.method === "GET" && (pathname === "/health/live" || pathname === "/health/ready")) {
+      return Response.json({ status: "healthy" }, { status: 200 });
+    }
+    return new Response("not found\n", { status: 404 });
+  };
+}
+
+const program = Effect.scoped(
+  Effect.gen(function* () {
+    const serviceName = process.env.SERVICE_NAME ?? "[[.ServiceName]]";
+    const routePrefix = process.env.ROUTE_PREFIX ?? `/${serviceName}`;
+    const port = Number(process.env.PORT ?? 3000);
+    const internalPort = Number(process.env.INTERNAL_PORT ?? 3001);
+    const verifier = yield* Effect.try(() => createSignatureVerifierFromEnv(process.env));
+
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        Bun.serve({
+          port,
+          fetch: createPublicHandler({ serviceName, routePrefix, verifier }),
+        }),
+      ),
+      (srv) => Effect.sync(() => srv.stop(true)),
+    );
+
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        Bun.serve({
+          port: internalPort,
+          fetch: createInternalHandler(),
+        }),
+      ),
+      (srv) => Effect.sync(() => srv.stop(true)),
+    );
+
+    console.log(JSON.stringify({ msg: "service started", service: serviceName, port, internalPort }));
+
+    yield* Effect.callback<void>((resume) => {
+      const stop = () => resume(Effect.void);
+      process.once("SIGINT", stop);
+      process.once("SIGTERM", stop);
+    });
+  }),
+);
+
+if (import.meta.main) {
+  await Effect.runPromise(program);
+}

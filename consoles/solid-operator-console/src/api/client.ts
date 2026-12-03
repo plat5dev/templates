@@ -12,20 +12,105 @@ export type ErrorEnvelope = {
   }
 }
 
+export type FieldError = {
+  path: string
+  message: string
+}
+
+/** Extracts `details.fields` validation errors from a Plat5 error envelope. */
+export function extractFieldErrors(body: unknown): FieldError[] {
+  const details = (body as { error?: { details?: unknown } } | null)?.error?.details
+  if (!details || typeof details !== "object") return []
+  const fields = (details as { fields?: unknown }).fields
+  if (Array.isArray(fields)) {
+    const out: FieldError[] = []
+    for (const item of fields) {
+      if (typeof item === "string" && item.trim()) {
+        out.push({ path: "", message: item.trim() })
+      } else if (item && typeof item === "object") {
+        const rec = item as { path?: unknown; field?: unknown; message?: unknown }
+        const path =
+          typeof rec.path === "string" ? rec.path : typeof rec.field === "string" ? rec.field : ""
+        const message = typeof rec.message === "string" ? rec.message : ""
+        if (path || message) out.push({ path, message: message || `Invalid value for ${path}` })
+      }
+    }
+    return out
+  }
+  if (fields && typeof fields === "object") {
+    return Object.entries(fields as Record<string, unknown>).map(([path, val]) => ({
+      path,
+      message: Array.isArray(val) ? val.map(String).join(", ") : String(val),
+    }))
+  }
+  return []
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
   readonly requestId: string | null
   readonly body: unknown
+  readonly fieldErrors: readonly FieldError[]
 
-  constructor(status: number, message: string, code: string, requestId: string | null, body: unknown) {
-    super(message)
+  constructor(
+    status: number,
+    message: string,
+    code: string,
+    requestId: string | null,
+    body: unknown,
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
     this.name = "ApiError"
     this.status = status
     this.code = code
     this.requestId = requestId
     this.body = body
+    this.fieldErrors = extractFieldErrors(body)
   }
+
+  get isNetworkError(): boolean {
+    return this.status === 0 && this.code === "NETWORK_ERROR"
+  }
+}
+
+/** Builds an ApiError from a non-2xx gateway response. */
+export function parseApiErrorResponse(
+  status: number,
+  body: unknown,
+  text: string,
+  headerRequestId: string | null = null,
+): ApiError {
+  const env = (body as ErrorEnvelope | null)?.error
+  const requestId = env?.request_id ?? headerRequestId
+  if (status === 401) {
+    return new ApiError(
+      401,
+      "Your session has expired. Please sign in again.",
+      env?.code || "UNAUTHORIZED",
+      requestId,
+      body ?? text,
+    )
+  }
+  return new ApiError(
+    status,
+    env?.message || text || `HTTP ${status}`,
+    env?.code || "HTTP_ERROR",
+    requestId,
+    body ?? text,
+  )
+}
+
+/** Converts a browser `fetch` network error into a friendly, user-readable `ApiError`. */
+export function networkApiError(
+  cause: unknown,
+  offline = typeof navigator !== "undefined" && navigator.onLine === false,
+): ApiError {
+  const message = offline
+    ? "You appear to be offline. Check your internet connection and try again."
+    : `Unable to reach the operator gateway (${config.gatewayUrl || "configured URL"}). Confirm it is running and allows this origin in CORS_ALLOWED_ORIGINS.`
+  return new ApiError(0, message, "NETWORK_ERROR", null, null, { cause })
 }
 
 /** Whether `err` is the API's error with this `code` (`errors.md` in Plat5's reference). */
@@ -74,7 +159,13 @@ export async function send(
   }
 
   const start = performance.now()
-  const res = await fetch(`${config.gatewayUrl}${target}`, { method, headers, body: payload })
+  let res: Response
+  try {
+    res = await fetch(`${config.gatewayUrl}${target}`, { method, headers, body: payload })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err
+    throw networkApiError(err)
+  }
   const text = await res.text()
   const ms = Math.round(performance.now() - start)
 
@@ -99,14 +190,7 @@ export async function api<T>(
 ): Promise<T> {
   const res = await send(method, target, body, opts)
   if (res.status >= 200 && res.status < 300) return res.body as T
-  const env = (res.body as ErrorEnvelope | null)?.error
-  throw new ApiError(
-    res.status,
-    env?.message || res.text || `HTTP ${res.status}`,
-    env?.code || "HTTP_ERROR",
-    env?.request_id ?? res.requestId,
-    res.body ?? res.text,
-  )
+  throw parseApiErrorResponse(res.status, res.body, res.text, res.requestId)
 }
 
 /** Builds a path with every interpolated value encoded as one segment. */

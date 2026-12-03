@@ -1,4 +1,4 @@
-// System, light, or dark. index.html applies the stored choice before first paint.
+// System, light, or dark. public/theme.js applies the stored choice before first paint.
 export type Theme = "system" | "light" | "dark"
 
 const KEY = "theme"

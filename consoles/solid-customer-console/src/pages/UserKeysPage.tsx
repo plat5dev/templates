@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import { api } from "../api/endpoints"
 import { queries, queryKeys } from "../api/queries"
+import { getKind, ROOT_KIND } from "../api/tree"
 import type { CreatedKey } from "../api/types"
 import { ErrorAlert } from "../components/ErrorAlert"
 import { Icon } from "../components/icons"
@@ -26,6 +27,9 @@ import { useRouteChecks } from "../org/routeChecks"
 /** Personal API keys: each acts as you across every organization you belong to. */
 export function UserKeysPage() {
   const queryClient = useQueryClient()
+  const rootMeta = getKind(ROOT_KIND)
+  const rootLabelLower = rootMeta.label.toLowerCase()
+  const rootPluralLower = rootMeta.plural.toLowerCase()
 
   const [createOpen, setCreateOpen] = createSignal(false)
   const [name, setName] = createSignal("")
@@ -90,7 +94,7 @@ export function UserKeysPage() {
       <PageHead
         eyebrow="/user/keys"
         title="Personal API keys"
-        lede="Keys for scripts that act as you across your organizations. For narrower scope, create an org-scoped member key or use a service account."
+        lede={`Keys for scripts that act as you across your ${rootPluralLower}. For narrower scope, create a scoped member key or use a service account.`}
         actions={
           <Show when={can.create}>
             <Button
@@ -162,7 +166,7 @@ export function UserKeysPage() {
             <DialogHeader>
               <DialogTitle>New personal key</DialogTitle>
               <DialogDescription>
-                Acts with your roles across every organization you belong to.
+                Acts with your roles across every {rootLabelLower} you belong to.
               </DialogDescription>
             </DialogHeader>
             <DialogBody>

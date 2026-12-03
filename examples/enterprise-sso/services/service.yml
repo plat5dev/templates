@@ -8,3 +8,6 @@ service:
         - path: /service
           methods:
             GET: { permissions: organization:read }
+        - path: /service/items
+          methods:
+            POST: { permissions: organization:write }

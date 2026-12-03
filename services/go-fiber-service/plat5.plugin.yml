@@ -11,6 +11,7 @@ render:
   - services/service.yml
   - go.mod
   - main.go
+  - main_test.go
 
 fragments:
   services:
@@ -18,4 +19,5 @@ fragments:
       dest: "services/[[.ServiceName]].yml"
   compose: docker-compose.yml
 next:
-  - "cd [[.ServiceName]] && go mod tidy && go run ."
+  - "Run tests: cd [[.ServiceName]] && go test -race ./..."
+  - "Start the stack: plat5 start (routes mounted at /[[.RootKind.Collection]]/{[[.RootKind.Name]]}/[[.ServiceName]] on http://localhost:5400)"

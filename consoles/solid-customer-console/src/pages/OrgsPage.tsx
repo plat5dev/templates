@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from
 import { hasCode } from "../api/client"
 import { api } from "../api/endpoints"
 import { queries, queryKeys } from "../api/queries"
-import { getKind, nodeHome, nodeHomeCheck, nodePath, ROOT_KIND, ROOT_PATH } from "../api/tree"
+import { getKind, KINDS, nodeHome, nodeHomeCheck, nodePath, ROOT_KIND, ROOT_PATH } from "../api/tree"
 import type { Node } from "../api/types"
 import { ErrorAlert } from "../components/ErrorAlert"
 import { Icon } from "../components/icons"
@@ -43,6 +43,9 @@ export function OrgsPage() {
   const [expired, setExpired] = createSignal<ReadonlySet<string>>(new Set())
 
   const rootMeta = getKind(ROOT_KIND)
+  const childMeta = rootMeta.child ? getKind(rootMeta.child) : null
+  const rootLabelLower = rootMeta.label.toLowerCase()
+  const rootPluralLower = rootMeta.plural.toLowerCase()
   const orgsQuery = useQuery(() => queries.myNodes(ROOT_KIND, false))
   const deletedQuery = useQuery(() => queries.myNodes(ROOT_KIND, true))
   const allNodesQuery = useQuery(() => queries.myNodes())
@@ -149,7 +152,7 @@ export function OrgsPage() {
       </Show>
 
       <Tabs value={tab()} onValueChange={(v) => v && setTab(v as "active" | "elsewhere" | "deleted")}>
-        <TabsList aria-label="Organization views">
+        <TabsList aria-label={`${rootMeta.label} views`}>
           <TabsTab value="active">
             Active
             <Show when={orgsQuery.isSuccess}>
@@ -178,12 +181,12 @@ export function OrgsPage() {
             <Match when={orgs().length === 0}>
               <div class="rounded-xl border border-rule bg-surface">
                 <EmptyState
-                  title="No organizations yet"
-                  description="Create your first organization or redeem an invite link from your profile menu."
+                  title={`No ${rootPluralLower} yet`}
+                  description={`Create your first ${rootLabelLower} or redeem an invite link from your profile menu.`}
                   action={
                     <Show when={can.create}>
                       <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
-                        New organization
+                        New {rootLabelLower}
                       </Button>
                     </Show>
                   }
@@ -236,7 +239,7 @@ export function OrgsPage() {
         <TabsPanel value="elsewhere">
           <div class="space-y-3">
             <p class="text-sm text-text-2">
-              Projects you can reach in organizations you can&apos;t open directly.
+              {childMeta ? childMeta.plural : "Nodes"} you can reach in {rootPluralLower} you can&apos;t open directly.
             </p>
             <div class="divide-y divide-rule rounded-xl border border-rule bg-surface">
               <For each={sharedNodes()}>
@@ -247,7 +250,7 @@ export function OrgsPage() {
                         {n.display_name}
                       </ListTitle>
                       <div class="text-xs text-muted">
-                        {n.kind} in {n.ancestors.map((a) => a.display_name).join(" / ")}
+                        {KINDS[n.kind]?.label ?? n.kind} in {n.ancestors.map((a) => a.display_name).join(" / ")}
                       </div>
                     </div>
                     <Badge variant="accent">Shared</Badge>
@@ -295,7 +298,7 @@ export function OrgsPage() {
         <DialogContent>
           <form onSubmit={onCreate}>
             <DialogHeader>
-              <DialogTitle>New organization</DialogTitle>
+              <DialogTitle>New {rootLabelLower}</DialogTitle>
               <DialogDescription>
                 You receive the creator&apos;s role in it. Its slug comes from the name.
               </DialogDescription>
@@ -318,7 +321,7 @@ export function OrgsPage() {
             <DialogFooter>
               <DialogClose>Cancel</DialogClose>
               <Button type="submit" variant="primary" disabled={createMutation.isPending || !name().trim()}>
-                {createMutation.isPending ? "Creating…" : "Create organization"}
+                {createMutation.isPending ? "Creating…" : `Create ${rootLabelLower}`}
               </Button>
             </DialogFooter>
           </form>

@@ -8,3 +8,6 @@
         - path: /[[.ServiceName]]
           methods:
             GET: { permissions: [[.Perm .RootKind.Name "read"]] }
+        - path: /[[.ServiceName]]/items
+          methods:
+            POST: { permissions: [[.Perm .RootKind.Name "write"]] }

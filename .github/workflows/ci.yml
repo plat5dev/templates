@@ -5,7 +5,61 @@ on:
     branches: [master, main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
+  examples-validate:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        example:
+          - tasks-saas
+          - topaz-documents
+          - enterprise-sso
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: templates
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: plat5dev/cli
+          path: cli
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: plat5dev/registry
+          path: registry
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+      - name: Build plat5 CLI
+        working-directory: cli
+        run: go build -o "${RUNNER_TEMP}/plat5" ./cmd/plat5
+      - name: Init, validate, and check compose for ${{ matrix.example }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="$(mktemp -d)"
+          trap 'rm -rf "$dest"' EXIT
+          "${RUNNER_TEMP}/plat5" init "$dest" \
+            --sources "${GITHUB_WORKSPACE}" \
+            --example "${{ matrix.example }}" \
+            --no-verify \
+            -y
+          cd "$dest"
+          "${RUNNER_TEMP}/plat5" validate
+          for overlay in plat5.staging.yml plat5.prod.yml; do
+            if [ -f "$overlay" ]; then
+              "${RUNNER_TEMP}/plat5" validate -f plat5.yml -f "$overlay"
+            fi
+          done
+          docker compose config -q
+          if [ -f docker-compose.infra.yml ]; then
+            docker compose -f docker-compose.infra.yml config -q
+          fi
+
   go-examples:
     runs-on: ubuntu-latest
     strategy:
@@ -16,87 +70,171 @@ jobs:
           - examples/topaz-documents/api
           - examples/enterprise-sso/service
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: ${{ matrix.dir }}/go.mod
           cache-dependency-path: "**/go.sum"
-      - name: Vet and test ${{ matrix.dir }}
+      - name: Vet and race-test ${{ matrix.dir }}
         working-directory: ${{ matrix.dir }}
+        shell: bash
         run: |
+          set -euo pipefail
           if [ ! -f go.sum ]; then
             go mod tidy
           fi
           go vet ./...
-          go test ./...
+          log="$(mktemp)"
+          trap 'rm -f "$log"' EXIT
+          go test -race -count=1 ./... 2>&1 | tee "$log"
+          if grep -q '\[no test files\]' "$log"; then
+            echo "ERROR: ${{ matrix.dir }} has packages with [no test files]" >&2
+            exit 1
+          fi
 
   go-service-templates:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        dir:
-          - services/go-fiber-service
+        service:
+          - go-fiber-service
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          go-version-file: ${{ matrix.dir }}/go.mod
+          path: templates
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: plat5dev/cli
+          path: cli
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: plat5dev/registry
+          path: registry
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: templates/services/${{ matrix.service }}/go.mod
           cache: false
-      - name: Render, vet, and test ${{ matrix.dir }}
+      - name: Build plat5 CLI
+        working-directory: cli
+        run: go build -o "${RUNNER_TEMP}/plat5" ./cmd/plat5
+      - name: Init, validate, compose-check, vet, and race-test ${{ matrix.service }}
+        shell: bash
         run: |
+          set -euo pipefail
           dest="$(mktemp -d)"
-          go run .github/scripts/render-template.go -src "${{ matrix.dir }}" -dst "$dest"
-          cd "$dest"
+          log="$(mktemp)"
+          trap 'rm -rf "$dest" "$log"' EXIT
+          "${RUNNER_TEMP}/plat5" init "$dest" \
+            --sources "${GITHUB_WORKSPACE}" \
+            --service "${{ matrix.service }}:orders" \
+            --customer-console none \
+            --operator-console none \
+            --no-verify \
+            -y
+          (cd "$dest" && "${RUNNER_TEMP}/plat5" validate && docker compose config -q)
+          cd "$dest/orders"
           go mod tidy
           go vet ./...
-          go test ./...
+          go test -race -count=1 ./... 2>&1 | tee "$log"
+          if grep -q '\[no test files\]' "$log"; then
+            echo "ERROR: ${{ matrix.service }} has packages with [no test files]" >&2
+            exit 1
+          fi
 
   bun-service-templates:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        dir:
-          - services/bun-effect-service
+        service:
+          - bun-effect-service
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          go-version: stable
-          cache: false
-      - uses: oven-sh/setup-bun@v2
-      - name: Render, install, and check ${{ matrix.dir }}
+          path: templates
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: plat5dev/cli
+          path: cli
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: plat5dev/registry
+          path: registry
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - name: Build plat5 CLI
+        working-directory: cli
+        run: go build -o "${RUNNER_TEMP}/plat5" ./cmd/plat5
+      - name: Init, validate, compose-check, typecheck, and test ${{ matrix.service }}
+        shell: bash
         run: |
+          set -euo pipefail
           dest="$(mktemp -d)"
-          go run .github/scripts/render-template.go -src "${{ matrix.dir }}" -dst "$dest"
-          cd "$dest"
-          bun install
+          trap 'rm -rf "$dest"' EXIT
+          "${RUNNER_TEMP}/plat5" init "$dest" \
+            --sources "${GITHUB_WORKSPACE}" \
+            --service "${{ matrix.service }}:orders" \
+            --customer-console none \
+            --operator-console none \
+            --no-verify \
+            -y
+          (cd "$dest" && "${RUNNER_TEMP}/plat5" validate && docker compose config -q)
+          cd "$dest/orders"
+          bun install --frozen-lockfile
           bun run check
+          bun test
 
   node-service-templates:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        dir:
-          - services/node-fastify-service
+        service:
+          - node-fastify-service
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          go-version: stable
-          cache: false
-      - uses: actions/setup-node@v4
+          path: templates
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: plat5dev/cli
+          path: cli
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: plat5dev/registry
+          path: registry
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 26
-      - name: Render, install, and check ${{ matrix.dir }}
+      - name: Build plat5 CLI
+        working-directory: cli
+        run: go build -o "${RUNNER_TEMP}/plat5" ./cmd/plat5
+      - name: Init, validate, compose-check, typecheck, and test ${{ matrix.service }}
+        shell: bash
         run: |
+          set -euo pipefail
           dest="$(mktemp -d)"
-          go run .github/scripts/render-template.go -src "${{ matrix.dir }}" -dst "$dest"
-          cd "$dest"
-          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          trap 'rm -rf "$dest"' EXIT
+          "${RUNNER_TEMP}/plat5" init "$dest" \
+            --sources "${GITHUB_WORKSPACE}" \
+            --service "${{ matrix.service }}:orders" \
+            --customer-console none \
+            --operator-console none \
+            --no-verify \
+            -y
+          (cd "$dest" && "${RUNNER_TEMP}/plat5" validate && docker compose config -q)
+          cd "$dest/orders"
+          npm ci
           npm run check
+          npm test
 
   console-examples:
     runs-on: ubuntu-latest
@@ -107,13 +245,18 @@ jobs:
           - examples/tasks-saas/customer-console
           - examples/tasks-saas/operator-console
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - name: Install, lint, and build ${{ matrix.dir }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - name: Install, lint, test, and build ${{ matrix.dir }}
         working-directory: ${{ matrix.dir }}
+        shell: bash
         run: |
+          set -euo pipefail
           bun install --frozen-lockfile
           bun run lint
+          if grep -q '"test"' package.json; then
+            bun test
+          fi
           if grep -q '"build:runtime"' package.json; then
             bun run build:runtime
           else
@@ -125,28 +268,66 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dir:
-          - consoles/solid-customer-console
-          - consoles/solid-operator-console
-        manages_roles:
-          - true
-          - false
+        authorizer:
+          - plat5-rbac
+          - topaz
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          go-version: stable
-          cache: false
-      - uses: oven-sh/setup-bun@v2
-      - name: Render, install, lint, and build ${{ matrix.dir }} (manages_roles=${{ matrix.manages_roles }})
+          path: templates
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: plat5dev/cli
+          path: cli
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: plat5dev/registry
+          path: registry
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - name: Build plat5 CLI
+        working-directory: cli
+        run: go build -o "${RUNNER_TEMP}/plat5" ./cmd/plat5
+      - name: Init, validate, compose-check, lint, test, and build consoles (${{ matrix.authorizer }})
+        shell: bash
         run: |
+          set -euo pipefail
           dest="$(mktemp -d)"
-          go run .github/scripts/render-template.go -src "${{ matrix.dir }}" -dst "$dest" -manages-roles=${{ matrix.manages_roles }}
-          cd "$dest"
-          bun install --frozen-lockfile
-          bun run lint
-          if grep -q '"build:runtime"' package.json; then
-            bun run build:runtime
-          else
-            bun run build
-          fi
+          trap 'rm -rf "$dest"' EXIT
+          "${RUNNER_TEMP}/plat5" init "$dest" \
+            --sources "${GITHUB_WORKSPACE}" \
+            --authorizer "${{ matrix.authorizer }}" \
+            --customer-console solid-customer-console \
+            --operator-console solid-operator-console \
+            --no-verify \
+            -y
+          (
+            cd "$dest"
+            "${RUNNER_TEMP}/plat5" validate
+            docker compose config -q
+            if [ -f docker-compose.infra.yml ]; then
+              docker compose -f docker-compose.infra.yml config -q
+            fi
+          )
+          for console in customer-console operator-console; do
+            echo "=== Checking $console (${{ matrix.authorizer }}) ==="
+            (
+              cd "$dest/$console"
+              docker compose config -q
+              bun install --frozen-lockfile
+              bun run lint
+              bun test
+              if grep -q '"build:runtime"' package.json; then
+                bun run build:runtime
+                VITE_GATEWAY_URL="https://ops.example.com" \
+                  VITE_AUTH_ISSUER="https://idp.example.com" \
+                  VITE_AUTH_CLIENT_ID="operator-console" \
+                  bun run build
+              else
+                bun run build
+              fi
+            )
+          done

@@ -139,7 +139,7 @@ export function Layout() {
                     </MenuItem>
                   </MenuGroup>
                   <MenuSeparator />
-                  <MenuItem onSelect={() => logout()}>Sign out</MenuItem>
+                  <MenuItem onSelect={() => void logout()}>Sign out</MenuItem>
                 </MenuContent>
               </Menu>
             </div>

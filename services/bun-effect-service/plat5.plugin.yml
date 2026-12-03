@@ -10,7 +10,9 @@ render:
   - docker-compose.yml
   - services/service.yml
   - package.json
+  - bun.lock
   - src/main.ts
+  - src/main.test.ts
 
 fragments:
   services:
@@ -18,4 +20,5 @@ fragments:
       dest: "services/[[.ServiceName]].yml"
   compose: docker-compose.yml
 next:
-  - "cd [[.ServiceName]] && bun install && bun run dev"
+  - "Run checks & tests: cd [[.ServiceName]] && bun install --frozen-lockfile && bun run check && bun test"
+  - "Start the stack: plat5 start (routes mounted at /[[.RootKind.Collection]]/{[[.RootKind.Name]]}/[[.ServiceName]] on http://localhost:5400)"

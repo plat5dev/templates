@@ -1,6 +1,6 @@
 # Go + Fiber API Starter
 
-A lean, idiomatic **Go 1.27 + Fiber v3** reference API for [Plat5](https://github.com/plat5dev/plat5), backed by SQLite (`modernc.org/sqlite`), Prometheus, and OpenTelemetry.
+A lean, idiomatic **Go 1.25 + Fiber v3** reference API for [Plat5](https://github.com/plat5dev/plat5), backed by SQLite (`modernc.org/sqlite`), Prometheus, and OpenTelemetry.
 
 Plat5's gateway authenticates callers, enforces permissions, and resolves slugs to node IDs before forwarding requests here. This service owns domain logic only ([Write a service](https://github.com/plat5dev/plat5/blob/master/docs/guides/write-a-service.md)).
 
@@ -25,11 +25,11 @@ curl -X PUT localhost:5400/user/profile -H "Authorization: Bearer $KEY" \
   -H 'Content-Type: application/json' -d '{"bio": "Hello"}'
 ```
 
-To run the API locally on your host instead of in Docker:
+To run the API locally on your host instead of in Docker (from the project root):
 
 ```bash
 plat5 start -x app
-go run .
+cd api && go run .
 ```
 
 (`-x app` points the gateway at your host port `3000`. Because identity's internal port is only on the Docker network, the lifecycle consumer is disabled and assignee checks return `503` when `IDENTITY_INTERNAL_URL` is unset.)
@@ -56,7 +56,7 @@ go run .
 
 ## Plat5 integrations
 
-- **Error envelope & pagination:** Standard Plat5 error envelope ([Errors](https://github.com/plat5dev/plat5/blob/master/docs/reference/errors.md#envelope)) and cursor pagination ([Lists](https://github.com/plat5dev/plat5/blob/master/docs/reference/lists.md)).
+- **Error envelope & pagination:** Standard Plat5 error envelope and cursor pagination ([Standards](https://github.com/plat5dev/plat5/blob/master/docs/reference/standards.md)).
 - **Audit headers:** Writes set `X-Plat5-Audit-Details` (visible-ASCII JSON diff, ≤ 4096 bytes) and `POST` sets `X-Plat5-Audit-Created` ([Audit](https://github.com/plat5dev/plat5/blob/master/docs/concepts/audit.md#what-a-service-adds)).
 - **Access evaluation:** Setting a task's `assignee_id` checks `POST {IDENTITY_INTERNAL_URL}/access/v1/evaluation` for `defaultTaskAssigneePermission` (`project:read` in `tasks.go`) on the project, failing closed with `503` if identity cannot answer ([Access evaluation](https://github.com/plat5dev/plat5/blob/master/docs/reference/api/internal.md#access-evaluation)).
 - **Lifecycle cleanup:** Polls `GET {IDENTITY_INTERNAL_URL}/internal/events?types=node.purged,user.deleted` in a single SQLite transaction with `feed_cursors`, removing tasks when a project is purged and profiles when a user is deleted ([Following the log](https://github.com/plat5dev/plat5/blob/master/docs/concepts/lifecycle.md#following-the-log)).
@@ -75,21 +75,24 @@ See `.env.example`.
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | Enables OTLP/HTTP trace & metric push (standard `OTEL_*` vars supported by the SDK) |
 | `OTEL_METRICS_EXPORTER` | `otlp` when endpoint set | Set `prometheus` to push traces only and scrape `/metrics` |
 | `OTEL_SDK_DISABLED` | `false` | Set `true` to disable OTLP push while keeping stdout logs and `/metrics` |
+| `UPSTREAM_SIGNING_PUBLIC_KEYS` | unset | Comma-separated `[kid=]<base64url_ed25519_pub>` keys for customer-plane `X-Plat5-Signature v2` verification |
+| `OPERATOR_SIGNING_PUBLIC_KEYS` | unset | Comma-separated `[kid=]<base64url_ed25519_pub>` keys for operator-plane `X-Plat5-Signature v2` verification |
+| `REQUIRE_UPSTREAM_SIGNATURE` | `false` | Set `true` to fail closed at startup if no signing public keys are configured |
 
 ## Layout & commands
 
 ```
-main.go          # Config, public Fiber app, internal net/http server, graceful shutdown
-db.go            # SQLite open (WAL mode) + schema migration
-plat5.go         # Error envelope, JSON decoding, ULIDs, pagination, audit headers
-tasks.go         # Project-scoped task store & handlers
-profiles.go      # User profile store & handlers
-access.go        # Identity access evaluation client (fail-closed)
-lifecycle.go     # Identity lifecycle event consumer + cursor management
-telemetry.go     # slog JSON logger, Prometheus metrics, OTel spans & OTLP export
-*_test.go        # Tests for routes, validation, access eval, lifecycle, health/metrics
-plat5.yml        # Deployment config (kinds, roles, rate limits, services/)
-plat5.local.yml  # Local dev stack config for `plat5 start`
+main.go            # Config, public Fiber app, internal net/http server, graceful shutdown
+db.go              # SQLite open (WAL mode) + schema migration
+plat5.go           # Error envelope, JSON decoding, ULIDs, pagination, audit headers, signature v2
+tasks.go           # Project-scoped task store & handlers
+profiles.go        # User profile store & handlers (self-user header guard)
+access.go          # Identity access evaluation client (fail-closed)
+lifecycle.go       # Identity lifecycle event consumer + cursor management
+telemetry.go       # slog JSON logger, Prometheus metrics, OTel spans & OTLP export
+*_test.go          # Tests for routes, validation, access eval, lifecycle, health/metrics, signatures
+../plat5.yml       # Deployment config (kinds, roles, rate limits, services/)
+../plat5.local.yml # Local dev stack config for `plat5 start`
 ```
 
 ```bash

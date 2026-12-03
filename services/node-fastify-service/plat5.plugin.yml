@@ -10,7 +10,9 @@ render:
   - docker-compose.yml
   - services/service.yml
   - package.json
+  - package-lock.json
   - src/main.ts
+  - src/main.test.ts
 
 fragments:
   services:
@@ -18,4 +20,5 @@ fragments:
       dest: "services/[[.ServiceName]].yml"
   compose: docker-compose.yml
 next:
-  - "cd [[.ServiceName]] && npm install && npm run dev"
+  - "Run checks & tests: cd [[.ServiceName]] && npm ci && npm run check && npm test"
+  - "Start the stack: plat5 start (routes mounted at /[[.RootKind.Collection]]/{[[.RootKind.Name]]}/[[.ServiceName]] on http://localhost:5400)"

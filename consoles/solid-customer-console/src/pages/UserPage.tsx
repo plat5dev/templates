@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "@tanstack/solid-router"
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import { api } from "../api/endpoints"
 import { queries, queryKeys } from "../api/queries"
-import { ROOT_KIND } from "../api/tree"
+import { getKind, ROOT_KIND } from "../api/tree"
 import type { AuditEvent } from "../api/types"
 import { useAuth } from "../auth/AuthContext"
 import { idpSubject } from "../auth/session"
@@ -35,6 +35,7 @@ export function UserPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const rootLabelLower = getKind(ROOT_KIND).label.toLowerCase()
 
   const [tab, setTab] = createSignal<"profile" | "activity">("profile")
   const [name, setName] = createSignal("")
@@ -70,7 +71,7 @@ export function UserPage() {
   const deleteMutation = useMutation(() => ({
     mutationFn: () => api.deleteUser(),
     onSuccess: () => {
-      logout()
+      void logout()
     },
     onError: (err) => setError(err),
   }))
@@ -78,7 +79,7 @@ export function UserPage() {
   async function onDeleteAccount() {
     const yes = await confirm({
       title: "Delete your account?",
-      description: "You will leave every organization and all of your personal API keys will stop working.",
+      description: `You will leave every ${rootLabelLower} and all of your personal API keys will stop working.`,
       confirmLabel: "Delete account",
       danger: true,
     })
@@ -181,7 +182,7 @@ export function UserPage() {
                           </Show>
                         </div>
                         <FieldDescription>
-                          Shown in every organization you belong to. When cleared, your next sign-in can seed it again.
+                          Shown in every {rootLabelLower} you belong to. When cleared, your next sign-in can seed it again.
                         </FieldDescription>
                       </Field>
                     </form>
@@ -202,7 +203,7 @@ export function UserPage() {
                         </Show>
                       </div>
                       <p class="text-xs text-muted">
-                        An organization can add you directly with this identifier.
+                        A {rootLabelLower} can add you directly with this identifier.
                       </p>
                     </div>
                   </CardBody>
@@ -215,7 +216,7 @@ export function UserPage() {
                     </CardHead>
                     <CardBody>
                       <p class="text-sm text-text-2">
-                        Permanently delete your account, leave every organization, and revoke all personal API keys.
+                        Permanently delete your account, leave every {rootLabelLower}, and revoke all personal API keys.
                       </p>
                     </CardBody>
                     <CardFoot>
@@ -237,8 +238,8 @@ export function UserPage() {
         <TabsPanel value="activity">
           <div class="space-y-4">
             <p class="text-sm text-text-2">
-              Changes you made on your own routes at <code>/user/audit-events</code>. Activity inside an
-              organization appears in that organization&apos;s audit log.
+              Changes you made on your own routes at <code>/user/audit-events</code>. Activity inside a{" "}
+              {rootLabelLower} appears in its audit log.
             </p>
             <Switch>
               <Match when={auditQuery.isPending}>

@@ -12,7 +12,7 @@ services:
       service.name: operator-console
       service.namespace: operator-console
     ports:
-      - "5412:5412"
+      - "${PLAT5_BIND_HOST:-127.0.0.1}:5412:5412"
     environment:
       VITE_GATEWAY_URL: ${PLAT5_OPERATOR_URL:-http://localhost:5410}
       VITE_AUTH_ISSUER: ${PLAT5_OPERATOR_AUTH_URL:-http://localhost:5411}

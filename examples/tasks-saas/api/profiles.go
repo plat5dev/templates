@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -82,8 +83,24 @@ type profileHandler struct{ store *profileStore }
 
 func newProfileHandler(store *profileStore) *profileHandler { return &profileHandler{store: store} }
 
+func requireSelfUser(c fiber.Ctx) (string, error) {
+	paramID := c.Params("user_id")
+	headerID := strings.TrimSpace(c.Get("X-Plat5-User-Id"))
+	if headerID == "" {
+		return "", errInvalidRequest()
+	}
+	if headerID != paramID {
+		return "", errForbidden("You can only access your own profile.")
+	}
+	return paramID, nil
+}
+
 func (h *profileHandler) get(c fiber.Ctx) error {
-	p, err := h.store.get(c.Context(), c.Params("user_id"), timestamp(time.Now()))
+	userID, err := requireSelfUser(c)
+	if err != nil {
+		return err
+	}
+	p, err := h.store.get(c.Context(), userID, timestamp(time.Now()))
 	if err != nil {
 		return errDB(err)
 	}
@@ -91,6 +108,10 @@ func (h *profileHandler) get(c fiber.Ctx) error {
 }
 
 func (h *profileHandler) put(c fiber.Ctx) error {
+	userID, err := requireSelfUser(c)
+	if err != nil {
+		return err
+	}
 	var req struct {
 		Bio *string `json:"bio"`
 	}
@@ -104,7 +125,7 @@ func (h *profileHandler) put(c fiber.Ctx) error {
 		return errInvalid("bio", "Bio is too long.")
 	}
 
-	p, before, err := h.store.put(c.Context(), c.Params("user_id"), *req.Bio, timestamp(time.Now()))
+	p, before, err := h.store.put(c.Context(), userID, *req.Bio, timestamp(time.Now()))
 	if err != nil {
 		return errDB(err)
 	}

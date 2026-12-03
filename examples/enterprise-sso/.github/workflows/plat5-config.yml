@@ -11,19 +11,53 @@ on:
       - "plat5*.yml"
       - "services/**"
 
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
+
+env:
+  PLAT5_VERSION: v0.22.0
 
 jobs:
   validate-and-plan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
-      - name: Install plat5 CLI
-        run: curl -fsSL https://plat5.com/install.sh | sh
-      - name: Validate config offline
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Install verified plat5 CLI
+        shell: bash
         run: |
+          set -euo pipefail
+          ver="${PLAT5_VERSION#v}"
+          case "$(uname -m)" in
+            x86_64) arch="amd64" ;;
+            aarch64|arm64) arch="arm64" ;;
+            *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+          esac
+          archive="plat5_${ver}_linux_${arch}.tar.gz"
+          base="https://github.com/plat5dev/cli/releases/download/${PLAT5_VERSION}"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL "${base}/${archive}" -o "${tmp}/${archive}"
+          curl -fsSL "${base}/checksums.txt" -o "${tmp}/checksums.txt"
+          curl -fsSL "${base}/checksums.txt.bundle" -o "${tmp}/checksums.txt.bundle"
+          (
+            cd "$tmp"
+            cosign verify-blob \
+              --bundle checksums.txt.bundle \
+              --certificate-identity "https://github.com/plat5dev/cli/.github/workflows/release.yml@refs/tags/${PLAT5_VERSION}" \
+              --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+              checksums.txt
+            grep -E "^[0-9a-f]{64}  ${archive}$" checksums.txt | sha256sum -c -
+          )
+          mkdir -p "${HOME}/.local/bin"
+          tar -xzf "${tmp}/${archive}" -C "${HOME}/.local/bin" plat5
+          echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
+      - name: Validate config offline
+        shell: bash
+        run: |
+          set -euo pipefail
           if [ -f plat5.prod.yml ]; then
             plat5 validate -f plat5.yml -f plat5.prod.yml
           else
@@ -33,7 +67,9 @@ jobs:
         if: ${{ vars.PLAT5_CONTROL_PLANE_URL != '' }}
         env:
           PLAT5_CONTROL_PLANE_URL: ${{ vars.PLAT5_CONTROL_PLANE_URL }}
+        shell: bash
         run: |
+          set -euo pipefail
           if [ -f plat5.prod.yml ]; then
             plat5 plan -f plat5.yml -f plat5.prod.yml
           else
@@ -44,14 +80,48 @@ jobs:
     if: github.event_name == 'push' && vars.PLAT5_CONTROL_PLANE_URL != ''
     needs: validate-and-plan
     runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
-      - name: Install plat5 CLI
-        run: curl -fsSL https://plat5.com/install.sh | sh
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Install verified plat5 CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          ver="${PLAT5_VERSION#v}"
+          case "$(uname -m)" in
+            x86_64) arch="amd64" ;;
+            aarch64|arm64) arch="arm64" ;;
+            *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+          esac
+          archive="plat5_${ver}_linux_${arch}.tar.gz"
+          base="https://github.com/plat5dev/cli/releases/download/${PLAT5_VERSION}"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL "${base}/${archive}" -o "${tmp}/${archive}"
+          curl -fsSL "${base}/checksums.txt" -o "${tmp}/checksums.txt"
+          curl -fsSL "${base}/checksums.txt.bundle" -o "${tmp}/checksums.txt.bundle"
+          (
+            cd "$tmp"
+            cosign verify-blob \
+              --bundle checksums.txt.bundle \
+              --certificate-identity "https://github.com/plat5dev/cli/.github/workflows/release.yml@refs/tags/${PLAT5_VERSION}" \
+              --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+              checksums.txt
+            grep -E "^[0-9a-f]{64}  ${archive}$" checksums.txt | sha256sum -c -
+          )
+          mkdir -p "${HOME}/.local/bin"
+          tar -xzf "${tmp}/${archive}" -C "${HOME}/.local/bin" plat5
+          echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
       - name: Apply config via GitHub OIDC
         env:
           PLAT5_CONTROL_PLANE_URL: ${{ vars.PLAT5_CONTROL_PLANE_URL }}
+        shell: bash
         run: |
+          set -euo pipefail
           if [ -f plat5.prod.yml ]; then
             plat5 apply --auto-approve -f plat5.yml -f plat5.prod.yml --reason "CI merge ${{ github.sha }}"
           else

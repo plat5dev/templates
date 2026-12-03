@@ -60,7 +60,7 @@ export function ProfileMenu(props: { allowed: Record<string, boolean> }) {
           <Show when={props.allowed.profile || props.allowed.keys || props.allowed.redeem}>
             <MenuSeparator />
           </Show>
-          <MenuItem onSelect={() => logout()}>Sign out</MenuItem>
+          <MenuItem onSelect={() => void logout()}>Sign out</MenuItem>
           <Show when={props.allowed.delete && props.allowed.profile}>
             <MenuItem
               danger

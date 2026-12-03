@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"net/http"
 	"os"
 	"os/signal"
@@ -19,6 +18,8 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/recover"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
+
+const maxBodyBytes = 1 << 20 // 1 MiB
 
 // version is set at build time with -ldflags "-X main.version=$VERSION".
 var version = "dev"
@@ -66,10 +67,16 @@ func run() error {
 		}
 	}
 
+	verifier, err := newSignatureVerifierFromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+
 	app := newApp(
 		newNodeWrapperHandler(identityURL, topaz),
 		newDocumentHandler(newDocumentStore(sqlDB), topaz),
 		newProfileHandler(newProfileStore(sqlDB)),
+		verifier,
 	)
 
 	port, internalPort := env("PORT", "3000"), env("INTERNAL_PORT", "3001")
@@ -122,14 +129,14 @@ func run() error {
 	return err
 }
 
-func newApp(nodes *nodeWrapperHandler, docs *documentHandler, profiles *profileHandler) *fiber.App {
+func newApp(nodes *nodeWrapperHandler, docs *documentHandler, profiles *profileHandler, verifier *signatureVerifier) *fiber.App {
 	app := fiber.New(fiber.Config{
 		ErrorHandler: errorHandler,
-		// Body size limits belong to the Plat5 gateway (max_body_bytes).
-		BodyLimit: math.MaxInt,
+		BodyLimit:    maxBodyBytes,
 	})
 	app.Use(telemetryMiddleware()...)
 	app.Use(recover.New())
+	app.Use(verifier.middleware())
 
 	// Wrapped identity routes (synchronous Topaz relation bootstrap).
 	app.Post("/orgs", nodes.createOrg)

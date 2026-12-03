@@ -1,9 +1,7 @@
 import { useLocation } from "@tanstack/solid-router"
 import { createContext, createEffect, createMemo, createStore, useContext, type Accessor } from "solid-js"
-import { ApiError } from "../api/client"
 import { api } from "../api/endpoints"
 import { useAuth } from "../auth/AuthContext"
-import { toast } from "../components/ui/overlays"
 import { ScopeContext } from "./nodeView"
 
 /** The verbs a route takes. */
@@ -54,7 +52,7 @@ export function useRouteChecks<K extends string>(
 ): Record<K, boolean> {
   const views = useContext(ScopeContext)
   const navAccessor = useContext(NavChecksContext)
-  const { authenticated, login, logout } = useAuth()
+  const { authenticated } = useAuth()
   const location = useLocation()
 
   const [allowed, setAllowed] = createStore<Record<string, boolean>>({})
@@ -151,13 +149,8 @@ export function useRouteChecks<K extends string>(
           })
           if (sig.nav) sig.nav.answer(sig.isInView ? sig.nav.path : null, node, you)
         },
-        (e: unknown) => {
-          if (e instanceof ApiError && e.status === 401) {
-            logout()
-            void login(sig.here).catch((err: unknown) => {
-              toast.error(err instanceof Error ? err.message : String(err))
-            })
-          }
+        () => {
+          // 401 expiry is handled centrally by apiFetch's unauthorized handler.
         },
       )
     },

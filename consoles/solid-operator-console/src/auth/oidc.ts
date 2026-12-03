@@ -1,7 +1,11 @@
 // Authorization code + PKCE against the operator IdP. Public client, no secret.
 import * as oauth from "oauth4webapi"
 import { config } from "../config"
-import { writeSession, type Session } from "./session"
+import { buildEndSessionUrl, revokeToken } from "./logout"
+import { safeReturnTo } from "./returnTo"
+import { clearSession, readSession, writeSession, type Session } from "./session"
+
+export { buildEndSessionUrl, revokeToken, safeReturnTo }
 
 const client: oauth.Client = { client_id: config.clientId }
 const clientAuth = oauth.None()
@@ -66,7 +70,7 @@ export async function login(returnTo: string): Promise<void> {
     state: oauth.generateRandomState(),
     nonce: oauth.generateRandomNonce(),
     verifier: oauth.generateRandomCodeVerifier(),
-    returnTo,
+    returnTo: safeReturnTo(returnTo),
   }
   sessionStorage.setItem(PENDING, JSON.stringify(pending))
 
@@ -81,6 +85,46 @@ export async function login(returnTo: string): Promise<void> {
   url.searchParams.set("code_challenge_method", "S256")
   if (config.audience) url.searchParams.set("audience", config.audience)
   window.location.assign(url)
+}
+
+/**
+ * Signs out cleanly: clears sessionStorage immediately, performs best-effort
+ * RFC 7009 token revocation when `revocation_endpoint` is discovered, and
+ * redirects to OIDC `end_session_endpoint` when advertised.
+ */
+export async function logoutSession(): Promise<void> {
+  const current = readSession()
+  clearSession()
+  if (typeof sessionStorage !== "undefined") {
+    sessionStorage.removeItem(PENDING)
+  }
+
+  let as: oauth.AuthorizationServer | undefined
+  try {
+    as = (await authorizationServer()).as
+  } catch {
+    return
+  }
+
+  const revocationEndpoint =
+    typeof as.revocation_endpoint === "string" ? as.revocation_endpoint : undefined
+  if (revocationEndpoint && current) {
+    await Promise.allSettled([
+      revokeToken(revocationEndpoint, current.refreshToken, "refresh_token", config.clientId),
+      revokeToken(revocationEndpoint, current.accessToken, "access_token", config.clientId),
+    ])
+  }
+
+  const endSessionEndpoint =
+    typeof as.end_session_endpoint === "string" ? as.end_session_endpoint : undefined
+  const logoutUrl = buildEndSessionUrl(endSessionEndpoint, {
+    idToken: current?.idToken,
+    postLogoutRedirectUri: window.location.origin,
+    clientId: config.clientId,
+  })
+  if (logoutUrl) {
+    window.location.assign(logoutUrl)
+  }
 }
 
 // One exchange per callback URL. A code is single use.
@@ -113,17 +157,20 @@ async function exchange(callbackUrl: URL): Promise<string> {
     pending.verifier,
     httpOptions,
   )
-  // An OIDC IdP returns an ID token, checked here. A plain OAuth IdP (Plat5 Auth) does not.
+  // An OIDC IdP returns an ID token when openid scope is requested. A plain OAuth IdP does not.
+  const expectIdToken = oidc && config.scopes.split(/\s+/).includes("openid")
   const result = await oauth.processAuthorizationCodeResponse(
     as,
     client,
     res,
-    oidc ? { expectedNonce: pending.nonce, requireIdToken: true } : undefined,
+    expectIdToken ? { expectedNonce: pending.nonce, requireIdToken: true } : undefined,
   )
   const who = oauth.getValidatedIdTokenClaims(result) ?? accessTokenClaims(result.access_token)
 
   const session: Session = {
     accessToken: result.access_token,
+    refreshToken: result.refresh_token,
+    idToken: result.id_token,
     // No expires_in means unknown. Assume an hour; the gateway's 401 is the real answer.
     expiresAt: Date.now() + (result.expires_in ?? 3600) * 1000,
     sub: typeof who.sub === "string" ? who.sub : "",
@@ -131,7 +178,7 @@ async function exchange(callbackUrl: URL): Promise<string> {
     name: stringClaim(who, "name"),
   }
   writeSession(session)
-  return pending.returnTo
+  return safeReturnTo(pending.returnTo)
 }
 
 // Without an ID token, the name in the header comes from the access token's claims.

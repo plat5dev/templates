@@ -24,11 +24,9 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+	semconv "go.opentelemetry.io/otel/semconv/v1.40.0"
 	"go.opentelemetry.io/otel/trace"
 )
-
-const errorTypeLocal = "telemetry.error_type"
 
 var (
 	httpRequestsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
@@ -143,15 +141,8 @@ func setupTelemetry(ctx context.Context, version string) (func(context.Context) 
 
 func telemetryMiddleware() []any {
 	return []any{
-		fiberotel.New(
+		fiberotel.Middleware(
 			fiberotel.WithoutMetrics(true),
-			fiberotel.WithResponsePropagators(propagation.NewCompositeTextMapPropagator()),
-			fiberotel.WithCustomResponseAttributes(func(c fiber.Ctx) []attribute.KeyValue {
-				if errType, ok := c.Locals(errorTypeLocal).(string); ok {
-					return []attribute.KeyValue{attribute.String("error.type", errType)}
-				}
-				return nil
-			}),
 		),
 		logRequest,
 	}
@@ -213,7 +204,7 @@ func logRequest(c fiber.Ctx) error {
 		if err != nil {
 			msg = err.Error()
 		}
-		c.Locals(errorTypeLocal, errType)
+		span.SetAttributes(attribute.String("error.type", errType))
 		attrs = append(attrs, slog.String("error_type", errType), slog.String("error_message", msg))
 	case status >= 400:
 		level = slog.LevelWarn

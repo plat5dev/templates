@@ -3,14 +3,20 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 type fakeTopaz struct {
@@ -121,32 +127,69 @@ func newFakeTopaz(t *testing.T) *fakeTopaz {
 }
 
 func (ft *fakeTopaz) evalUnlocked(ev authzenEvalItem) bool {
-	if ev.Resource.Type != "document" {
+	switch ev.Resource.Type {
+	case "document":
+		var allowed []string
+		switch ev.Action.Name {
+		case "docs_read":
+			allowed = []string{"viewer", "editor", "owner"}
+		case "docs_write":
+			allowed = []string{"editor", "owner"}
+		case "docs_delete":
+			allowed = []string{"owner"}
+		default:
+			return false
+		}
+		for _, rel := range allowed {
+			if _, ok := ft.rels[relKey(topazRelation{
+				ObjectType:  ev.Resource.Type,
+				ObjectID:    ev.Resource.ID,
+				Relation:    rel,
+				SubjectType: ev.Subject.Type,
+				SubjectID:   ev.Subject.ID,
+			})]; ok {
+				return true
+			}
+		}
 		return false
-	}
-	var allowed []string
-	switch ev.Action.Name {
-	case "docs_read":
-		allowed = []string{"viewer", "editor", "owner"}
-	case "docs_write":
-		allowed = []string{"editor", "owner"}
-	case "docs_delete":
-		allowed = []string{"owner"}
+	case "project":
+		if ev.Action.Name != "project_read" {
+			return false
+		}
+		for _, rel := range []string{"viewer", "editor", "admin"} {
+			if _, ok := ft.rels[relKey(topazRelation{
+				ObjectType:  "project",
+				ObjectID:    ev.Resource.ID,
+				Relation:    rel,
+				SubjectType: ev.Subject.Type,
+				SubjectID:   ev.Subject.ID,
+			})]; ok {
+				return true
+			}
+		}
+		for _, r := range ft.rels {
+			if r.ObjectType == "project" && r.ObjectID == ev.Resource.ID && r.Relation == "organization" && r.SubjectType == "organization" {
+				if _, ok := ft.rels[relKey(topazRelation{
+					ObjectType:  "organization",
+					ObjectID:    r.SubjectID,
+					Relation:    "admin",
+					SubjectType: ev.Subject.Type,
+					SubjectID:   ev.Subject.ID,
+				})]; ok {
+					return true
+				}
+			}
+		}
+		return false
 	default:
 		return false
 	}
-	for _, rel := range allowed {
-		if _, ok := ft.rels[relKey(topazRelation{
-			ObjectType:  ev.Resource.Type,
-			ObjectID:    ev.Resource.ID,
-			Relation:    rel,
-			SubjectType: ev.Subject.Type,
-			SubjectID:   ev.Subject.ID,
-		})]; ok {
-			return true
-		}
-	}
-	return false
+}
+
+func (ft *fakeTopaz) seedRelation(r topazRelation) {
+	ft.mu.Lock()
+	defer ft.mu.Unlock()
+	ft.rels[relKey(r)] = r
 }
 
 func relKey(r topazRelation) string {
@@ -199,6 +242,7 @@ func TestOrgAndProjectWrappersBootstrapTopaz(t *testing.T) {
 		newNodeWrapperHandler(identity.URL, tc),
 		newDocumentHandler(newDocumentStore(db), tc),
 		newProfileHandler(newProfileStore(db)),
+		nil,
 	)
 
 	// 1. POST /orgs forwards to identity and writes organization:org-1#admin@member:mem-1.
@@ -254,6 +298,7 @@ func TestDocumentsAndSharesLifecycle(t *testing.T) {
 		newNodeWrapperHandler("http://unused", tc),
 		newDocumentHandler(newDocumentStore(db), tc),
 		newProfileHandler(newProfileStore(db)),
+		nil,
 	)
 
 	// 1. Create document -> writes owner relation on document:<project_id>:<doc_id>.
@@ -281,6 +326,9 @@ func TestDocumentsAndSharesLifecycle(t *testing.T) {
 	}
 
 	bobMemberID := newID()
+	topaz.seedRelation(topazRelation{
+		ObjectType: "project", ObjectID: "proj-1", Relation: "viewer", SubjectType: "member", SubjectID: bobMemberID,
+	})
 
 	// 1b. Per-document Topaz filtering on GET /documents: alice sees doc, bob does not.
 	listFor := func(memberID, query string) ([]Document, bool) {
@@ -307,12 +355,14 @@ func TestDocumentsAndSharesLifecycle(t *testing.T) {
 		t.Fatalf("bob list before share = (%+v, %v), want [], false", docs, hasMore)
 	}
 
-	// 2. Share with bob as viewer.
+	// 2. Share with bob as viewer (called by owner mem-alice).
 	req = httptest.NewRequest(http.MethodPost, "/projects/proj-1/documents/"+doc.ID+"/shares", strings.NewReader(`{"member_id":"`+bobMemberID+`","relation":"viewer"}`))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Plat5-Member-Id", "mem-alice")
 	res, err = app.Test(req)
 	if err != nil || res.StatusCode != http.StatusCreated {
-		t.Fatalf("create share: %v %d", err, res.StatusCode)
+		body, _ := io.ReadAll(res.Body)
+		t.Fatalf("create share: %v %d %s", err, res.StatusCode, body)
 	}
 	if !topaz.hasRelation(topazRelation{
 		ObjectType: "document", ObjectID: docResID, Relation: "viewer", SubjectType: "member", SubjectID: bobMemberID,
@@ -345,11 +395,13 @@ func TestDocumentsAndSharesLifecycle(t *testing.T) {
 		t.Fatalf("patch doc: %v %d", err, res.StatusCode)
 	}
 
-	// 5. Revoke bob's share.
+	// 5. Revoke bob's share (called by owner mem-alice).
 	req = httptest.NewRequest(http.MethodDelete, "/projects/proj-1/documents/"+doc.ID+"/shares/"+bobMemberID+"?relation=viewer", nil)
+	req.Header.Set("X-Plat5-Member-Id", "mem-alice")
 	res, err = app.Test(req)
 	if err != nil || res.StatusCode != http.StatusNoContent {
-		t.Fatalf("delete share: %v %d", err, res.StatusCode)
+		body, _ := io.ReadAll(res.Body)
+		t.Fatalf("delete share: %v %d %s", err, res.StatusCode, body)
 	}
 	if topaz.hasRelation(topazRelation{
 		ObjectType: "document", ObjectID: docResID, Relation: "viewer", SubjectType: "member", SubjectID: bobMemberID,
@@ -396,5 +448,243 @@ func TestSyncManifest(t *testing.T) {
 	}
 	if !bytes.Contains([]byte(topaz.manifest), []byte("docs_read")) {
 		t.Fatalf("manifest not uploaded: %s", topaz.manifest)
+	}
+}
+
+func TestShareAuthorizationPreventsEscalationAndLastOwnerRemoval(t *testing.T) {
+	topaz := newFakeTopaz(t)
+	db, err := openDB(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	tc := newTopazClient(topaz.srv.URL, "")
+	app := newApp(
+		newNodeWrapperHandler("http://unused", tc),
+		newDocumentHandler(newDocumentStore(db), tc),
+		newProfileHandler(newProfileStore(db)),
+		nil,
+	)
+
+	aliceID := newID()
+	editorID := newID()
+	carolID := newID()
+	outsiderID := newID()
+
+	// Seed project membership for alice, editor, carol (NOT outsider).
+	for _, m := range []string{aliceID, editorID, carolID} {
+		topaz.seedRelation(topazRelation{
+			ObjectType: "project", ObjectID: "proj-1", Relation: "viewer", SubjectType: "member", SubjectID: m,
+		})
+	}
+
+	// Alice creates a document (alice becomes owner).
+	req := httptest.NewRequest(http.MethodPost, "/projects/proj-1/documents", strings.NewReader(`{"title":"Secret","body":"top"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Plat5-Member-Id", aliceID)
+	res, err := app.Test(req)
+	if err != nil || res.StatusCode != http.StatusCreated {
+		t.Fatalf("create doc: %v %d", err, res.StatusCode)
+	}
+	var doc Document
+	_ = json.NewDecoder(res.Body).Decode(&doc)
+	docResID := "proj-1:" + doc.ID
+
+	// Alice grants editor role to editorID.
+	req = httptest.NewRequest(http.MethodPost, "/projects/proj-1/documents/"+doc.ID+"/shares", strings.NewReader(`{"member_id":"`+editorID+`","relation":"editor"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Plat5-Member-Id", aliceID)
+	res, err = app.Test(req)
+	if err != nil || res.StatusCode != http.StatusCreated {
+		t.Fatalf("grant editor: %v %d", err, res.StatusCode)
+	}
+
+	// 1. Editor MUST NOT be able to escalate self or anyone else to owner -> 403 FORBIDDEN.
+	for _, target := range []string{editorID, carolID} {
+		req = httptest.NewRequest(http.MethodPost, "/projects/proj-1/documents/"+doc.ID+"/shares", strings.NewReader(`{"member_id":"`+target+`","relation":"owner"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Plat5-Member-Id", editorID)
+		res, err = app.Test(req)
+		if err != nil || res.StatusCode != http.StatusForbidden {
+			body, _ := io.ReadAll(res.Body)
+			t.Fatalf("editor grant owner to %s: got %d (%s), want 403", target, res.StatusCode, body)
+		}
+		if topaz.hasRelation(topazRelation{ObjectType: "document", ObjectID: docResID, Relation: "owner", SubjectType: "member", SubjectID: target}) {
+			t.Fatalf("owner relation should NOT have been granted to %s", target)
+		}
+	}
+
+	// 2. Editor MUST NOT be able to revoke an owner (either explicit ?relation=owner or wildcard DELETE) -> 403 FORBIDDEN.
+	for _, q := range []string{"?relation=owner", ""} {
+		req = httptest.NewRequest(http.MethodDelete, "/projects/proj-1/documents/"+doc.ID+"/shares/"+aliceID+q, nil)
+		req.Header.Set("X-Plat5-Member-Id", editorID)
+		res, err = app.Test(req)
+		if err != nil || res.StatusCode != http.StatusForbidden {
+			body, _ := io.ReadAll(res.Body)
+			t.Fatalf("editor revoke owner (%q): got %d (%s), want 403", q, res.StatusCode, body)
+		}
+		if !topaz.hasRelation(topazRelation{ObjectType: "document", ObjectID: docResID, Relation: "owner", SubjectType: "member", SubjectID: aliceID}) {
+			t.Fatalf("alice owner relation should still exist")
+		}
+	}
+
+	// 3. Editor CAN share as viewer with a valid project member (carol).
+	req = httptest.NewRequest(http.MethodPost, "/projects/proj-1/documents/"+doc.ID+"/shares", strings.NewReader(`{"member_id":"`+carolID+`","relation":"viewer"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Plat5-Member-Id", editorID)
+	res, err = app.Test(req)
+	if err != nil || res.StatusCode != http.StatusCreated {
+		t.Fatalf("editor grant viewer to carol: %v %d", err, res.StatusCode)
+	}
+
+	// 4. Sharing with a member NOT in the project -> 422 VALIDATION_ERROR.
+	req = httptest.NewRequest(http.MethodPost, "/projects/proj-1/documents/"+doc.ID+"/shares", strings.NewReader(`{"member_id":"`+outsiderID+`","relation":"viewer"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Plat5-Member-Id", aliceID)
+	res, err = app.Test(req)
+	if err != nil || res.StatusCode != http.StatusUnprocessableEntity {
+		body, _ := io.ReadAll(res.Body)
+		t.Fatalf("share with non-member: got %d (%s), want 422", res.StatusCode, body)
+	}
+
+	// 5. Even an owner CANNOT remove the last owner -> 409 CONFLICT.
+	req = httptest.NewRequest(http.MethodDelete, "/projects/proj-1/documents/"+doc.ID+"/shares/"+aliceID+"?relation=owner", nil)
+	req.Header.Set("X-Plat5-Member-Id", aliceID)
+	res, err = app.Test(req)
+	if err != nil || res.StatusCode != http.StatusConflict {
+		body, _ := io.ReadAll(res.Body)
+		t.Fatalf("remove last owner: got %d (%s), want 409", res.StatusCode, body)
+	}
+
+	// 6. Once Alice grants owner to Carol, Alice can relinquish ownership cleanly -> 204.
+	req = httptest.NewRequest(http.MethodPost, "/projects/proj-1/documents/"+doc.ID+"/shares", strings.NewReader(`{"member_id":"`+carolID+`","relation":"owner"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Plat5-Member-Id", aliceID)
+	res, err = app.Test(req)
+	if err != nil || res.StatusCode != http.StatusCreated {
+		t.Fatalf("owner grant owner to carol: %v %d", err, res.StatusCode)
+	}
+	req = httptest.NewRequest(http.MethodDelete, "/projects/proj-1/documents/"+doc.ID+"/shares/"+aliceID+"?relation=owner", nil)
+	req.Header.Set("X-Plat5-Member-Id", aliceID)
+	res, err = app.Test(req)
+	if err != nil || res.StatusCode != http.StatusNoContent {
+		t.Fatalf("relinquish ownership with co-owner: %v %d", err, res.StatusCode)
+	}
+}
+
+func TestProfileEnforcesSelfUserHeader(t *testing.T) {
+	topaz := newFakeTopaz(t)
+	db, err := openDB(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tc := newTopazClient(topaz.srv.URL, "")
+	app := newApp(
+		newNodeWrapperHandler("http://unused", tc),
+		newDocumentHandler(newDocumentStore(db), tc),
+		newProfileHandler(newProfileStore(db)),
+		nil,
+	)
+
+	// Missing X-Plat5-User-Id -> 400
+	res, err := app.Test(httptest.NewRequest(http.MethodGet, "/users/usr-1/profile", nil))
+	if err != nil || res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("missing user header: got %d, want 400", res.StatusCode)
+	}
+	// Mismatched X-Plat5-User-Id -> 403
+	req := httptest.NewRequest(http.MethodPut, "/users/usr-1/profile", strings.NewReader(`{"bio":"hijack"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Plat5-User-Id", "usr-other")
+	res, err = app.Test(req)
+	if err != nil || res.StatusCode != http.StatusForbidden {
+		t.Fatalf("mismatched user header: got %d, want 403", res.StatusCode)
+	}
+	// Matching X-Plat5-User-Id -> 200
+	req = httptest.NewRequest(http.MethodPut, "/users/usr-1/profile", strings.NewReader(`{"bio":"ok"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Plat5-User-Id", "usr-1")
+	res, err = app.Test(req)
+	if err != nil || res.StatusCode != http.StatusOK {
+		t.Fatalf("matching user header: got %d, want 200", res.StatusCode)
+	}
+}
+
+func TestSignatureVerificationV2(t *testing.T) {
+	if _, err := newSignatureVerifierFromEnv(func(k string) string {
+		if k == "REQUIRE_UPSTREAM_SIGNATURE" {
+			return "true"
+		}
+		return ""
+	}); err == nil {
+		t.Fatal("expected error when REQUIRE_UPSTREAM_SIGNATURE=true without keys")
+	}
+
+	custPriv := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{4}, ed25519.SeedSize))
+	custPub := custPriv.Public().(ed25519.PublicKey)
+	now := time.Unix(1700000000, 0).UTC()
+	verifier, err := newSignatureVerifierFromEnv(func(k string) string {
+		if k == "UPSTREAM_SIGNING_PUBLIC_KEYS" {
+			return "k1=" + base64.RawURLEncoding.EncodeToString(custPub)
+		}
+		return ""
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifier.now = func() time.Time { return now }
+
+	topaz := newFakeTopaz(t)
+	db, err := openDB(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tc := newTopazClient(topaz.srv.URL, "")
+	app := newApp(
+		newNodeWrapperHandler("http://unused", tc),
+		newDocumentHandler(newDocumentStore(db), tc),
+		newProfileHandler(newProfileStore(db)),
+		verifier,
+	)
+
+	sign := func(plane, method, path string, body []byte, p5 map[string]string) *http.Request {
+		req := httptest.NewRequest(method, "http://api:3000"+path, bytes.NewReader(body))
+		req.Host = "api:3000"
+		req.Header.Set("X-Request-ID", "req-sig")
+		digest := ""
+		if len(body) > 0 {
+			req.Header.Set("Content-Type", "application/json")
+			sum := sha256.Sum256(body)
+			digest = "sha-256=:" + base64.StdEncoding.EncodeToString(sum[:]) + ":"
+			req.Header.Set(headerContentDigest, digest)
+		}
+		type kv struct{ k, v string }
+		var sorted []kv
+		for k, v := range p5 {
+			req.Header.Set(k, v)
+			sorted = append(sorted, kv{strings.ToLower(k), v})
+		}
+		sort.Slice(sorted, func(i, j int) bool { return sorted[i].k < sorted[j].k })
+		var b strings.Builder
+		fmt.Fprintf(&b, "v2\n%s\nk1\n%d\napi:3000\n%s\n%s\nreq-sig\n%s\n", plane, now.Unix(), method, path, digest)
+		for _, h := range sorted {
+			b.WriteString(h.k + ":" + h.v + "\n")
+		}
+		sig := ed25519.Sign(custPriv, []byte(b.String()))
+		req.Header.Set(headerSignature, fmt.Sprintf("v2,plane=%s,kid=k1,t=%d,sig=%s", plane, now.Unix(), base64.RawURLEncoding.EncodeToString(sig)))
+		return req
+	}
+
+	// Valid signed request succeeds.
+	res, err := app.Test(sign("customer", http.MethodGet, "/users/usr-1/profile", nil, map[string]string{"X-Plat5-User-Id": "usr-1"}))
+	if err != nil || res.StatusCode != http.StatusOK {
+		t.Fatalf("valid signed request: %v %d", err, res.StatusCode)
+	}
+	// Wrong plane returns 401.
+	res, err = app.Test(sign("operator", http.MethodGet, "/users/usr-1/profile", nil, map[string]string{"X-Plat5-User-Id": "usr-1"}))
+	if err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("wrong plane: %v %d, want 401", err, res.StatusCode)
 	}
 }

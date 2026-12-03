@@ -4,7 +4,7 @@
 // 3. In Vite dev only: local `plat5 start` operator stack defaults (:5410, :5411, operator-console)
 // Production builds fail in vite.config.ts if required VITE_* are missing unless `--mode runtime`,
 // and main.tsx refuses to boot if runtime /config.js left required settings empty.
-type Settings = {
+export type Settings = {
   gatewayUrl?: string
   issuer?: string
   clientId?: string
@@ -12,30 +12,68 @@ type Settings = {
   audience?: string
 }
 
-const runtime: Settings = (window as { __CONSOLE_CONFIG__?: Settings }).__CONSOLE_CONFIG__ ?? {}
-const env = import.meta.env
-const dev = env.DEV
-
-function setting(name: keyof Settings, build: string | undefined, devFallback = ""): string {
-  return (runtime[name] || build || (dev ? devFallback : "")).trim()
+export type ResolvedConfig = {
+  readonly gatewayUrl: string
+  readonly issuer: string
+  readonly clientId: string
+  readonly scopes: string
+  readonly audience: string
+  readonly redirectUri: string
 }
 
-export const config = {
-  gatewayUrl: setting("gatewayUrl", env.VITE_GATEWAY_URL, "http://localhost:5410").replace(/\/$/, ""),
-  issuer: setting("issuer", env.VITE_AUTH_ISSUER, "http://localhost:5411"),
-  clientId: setting("clientId", env.VITE_AUTH_CLIENT_ID, "operator-console"),
-  scopes: setting("scopes", env.VITE_AUTH_SCOPES) || "openid email profile",
-  audience: setting("audience", env.VITE_AUTH_AUDIENCE),
-  redirectUri: `${window.location.origin}/callback`,
-} as const
+export function resolveConfig(opts: {
+  runtime?: Settings
+  env?: Record<string, string | boolean | undefined>
+  dev: boolean
+  origin?: string
+}): { config: ResolvedConfig; missingSettings: string[] } {
+  const runtime = opts.runtime ?? {}
+  const env = opts.env ?? {}
+  const dev = opts.dev
+  const origin = opts.origin ?? ""
+
+  const setting = (name: keyof Settings, envKey: string, devFallback = ""): string => {
+    const fromRuntime = runtime[name]?.trim()
+    if (fromRuntime) return fromRuntime
+    const rawBuild = env[envKey]
+    const fromBuild = typeof rawBuild === "string" ? rawBuild.trim() : ""
+    if (fromBuild) return fromBuild
+    return dev ? devFallback : ""
+  }
+
+  const config: ResolvedConfig = {
+    gatewayUrl: setting("gatewayUrl", "VITE_GATEWAY_URL", "http://localhost:5410").replace(/\/$/, ""),
+    issuer: setting("issuer", "VITE_AUTH_ISSUER", "http://localhost:5411").replace(/\/$/, ""),
+    clientId: setting("clientId", "VITE_AUTH_CLIENT_ID", "operator-console"),
+    scopes: setting("scopes", "VITE_AUTH_SCOPES") || "openid profile email",
+    audience: setting("audience", "VITE_AUTH_AUDIENCE"),
+    redirectUri: origin ? `${origin}/callback` : "/callback",
+  }
+
+  const missingSettings = (
+    [
+      ["gatewayUrl", "GATEWAY_URL"],
+      ["issuer", "AUTH_ISSUER"],
+      ["clientId", "AUTH_CLIENT_ID"],
+    ] as const
+  )
+    .filter(([key]) => !config[key])
+    .map(([, name]) => name)
+
+  return { config, missingSettings }
+}
+
+const initial = resolveConfig({
+  runtime:
+    typeof window !== "undefined"
+      ? (window as { __CONSOLE_CONFIG__?: Settings }).__CONSOLE_CONFIG__
+      : undefined,
+  env: (import.meta.env ?? {}) as Record<string, string | boolean | undefined>,
+  dev: Boolean(import.meta.env?.DEV),
+  origin: typeof window !== "undefined" ? window.location.origin : "",
+})
+
+export const config: ResolvedConfig = initial.config
 
 /** Required settings that are empty: the console would point at nothing. */
-export const missingSettings = (
-  [
-    ["gatewayUrl", "GATEWAY_URL"],
-    ["issuer", "AUTH_ISSUER"],
-    ["clientId", "AUTH_CLIENT_ID"],
-  ] as const
-)
-  .filter(([key]) => !config[key])
-  .map(([, name]) => name)
+export const missingSettings: readonly string[] = initial.missingSettings

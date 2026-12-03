@@ -6,13 +6,7 @@
     <meta name="referrer" content="no-referrer" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Operator Console</title>
-    <script>
-      // Apply stored theme before first paint. src/theme.ts writes it.
-      try {
-        var t = localStorage.getItem("theme")
-        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t
-      } catch (e) {}
-    </script>
+    <script src="/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>

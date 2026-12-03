@@ -21,6 +21,11 @@ services:
       IDENTITY_INTERNAL_URL: http://identity:3001
       # Topaz Directory v3 REST API (relation writes/deletes; authorizer/topaz-manifest syncs the manifest).
       TOPAZ_DIRECTORY_URL: http://topaz:9393
+      TOPAZ_API_KEY: ${TOPAZ_API_KEY:-topaz-local-dev-key}
+      # Optional X-Plat5-Signature v2 upstream verification (S-2).
+      UPSTREAM_SIGNING_PUBLIC_KEYS: ${UPSTREAM_SIGNING_PUBLIC_KEYS:-}
+      OPERATOR_SIGNING_PUBLIC_KEYS: ${OPERATOR_SIGNING_PUBLIC_KEYS:-}
+      REQUIRE_UPSTREAM_SIGNATURE: ${REQUIRE_UPSTREAM_SIGNATURE:-false}
       # Where to send traces and metrics. plat5 start sets it when observability is on.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}

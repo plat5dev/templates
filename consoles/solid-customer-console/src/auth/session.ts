@@ -1,25 +1,33 @@
 import * as oauth from "oauth4webapi"
 import { config } from "../config"
+import { buildEndSessionUrl, revokeToken } from "./logout"
+import { safeReturnTo } from "./returnTo"
+
+export { buildEndSessionUrl, revokeToken, safeReturnTo }
 
 const STORAGE_KEY = "plat5.customer-console.tokens"
 const PKCE_KEY = "plat5.customer-console.pkce"
-/** Origin sessionStorage map: OAuth CSRF `state` -> invite token. */
+/** Origin sessionStorage map: OAuth CSRF `state` -> `{ token, expiresAt }`. */
 const INVITE_BY_STATE_KEY = "plat5.customer-console.invite.by-state"
+/** Short-lived in-tab pending invite `{ token, expiresAt }` awaiting explicit user click. */
+const INVITE_PENDING_KEY = "plat5.customer-console.invite.pending"
 
 /** Customer console login query (`/login?invite=`). Not forwarded to Auth `/authorize`. */
 export const INVITE_QUERY = "invite"
 
 /**
  * First-party cookie for the pending invite token.
- * Covers already-had-a-tab; the state-keyed stash covers PKCE / ITP.
+ * Short TTL (15 minutes), `SameSite=Lax`, cleared immediately after accept or decline.
  */
 export const INVITE_COOKIE = "plat5_customer_console_invite"
 
-const INVITE_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
+export const INVITE_COOKIE_MAX_AGE = 15 * 60
+const INVITE_TTL_MS = INVITE_COOKIE_MAX_AGE * 1000
 
 export type TokenSet = {
   access_token: string
   refresh_token?: string
+  id_token?: string
   expires_at: number
 }
 
@@ -28,6 +36,11 @@ type PkceState = {
   nonce: string
   verifier: string
   returnTo: string
+}
+
+type StashedInvite = {
+  token: string
+  expiresAt: number
 }
 
 const client: oauth.Client = { client_id: config.authClientId }
@@ -110,6 +123,43 @@ export function clearSession(): void {
   sessionStorage.removeItem(PKCE_KEY)
 }
 
+/**
+ * Signs out cleanly: clears local sessionStorage immediately, performs best-effort
+ * RFC 7009 token revocation when the IdP advertises `revocation_endpoint`, and
+ * redirects to OIDC `end_session_endpoint` when advertised.
+ */
+export async function logoutSession(): Promise<void> {
+  const tokens = loadTokens()
+  clearSession()
+
+  let as: oauth.AuthorizationServer | undefined
+  try {
+    as = (await authorizationServer()).as
+  } catch {
+    return
+  }
+
+  const revocationEndpoint =
+    typeof as.revocation_endpoint === "string" ? as.revocation_endpoint : undefined
+  if (revocationEndpoint && tokens) {
+    await Promise.allSettled([
+      revokeToken(revocationEndpoint, tokens.refresh_token, "refresh_token", config.authClientId),
+      revokeToken(revocationEndpoint, tokens.access_token, "access_token", config.authClientId),
+    ])
+  }
+
+  const endSessionEndpoint =
+    typeof as.end_session_endpoint === "string" ? as.end_session_endpoint : undefined
+  const logoutUrl = buildEndSessionUrl(endSessionEndpoint, {
+    idToken: tokens?.id_token,
+    postLogoutRedirectUri: window.location.origin,
+    clientId: config.authClientId,
+  })
+  if (logoutUrl) {
+    window.location.assign(logoutUrl)
+  }
+}
+
 export function getStoredTokens(): TokenSet | null {
   return loadTokens()
 }
@@ -137,7 +187,7 @@ export function idpSubject(): string | null {
 
 /**
  * Copy-link URL for an invite token.
- * Origin path so this tab can stash the token, then start its own PKCE.
+ * Origin path so this tab can stash the token, then require explicit user confirmation.
  * Auth `/authorize` must not receive `invite=`.
  */
 export function inviteAppUrl(token: string, origin = window.location.origin): string {
@@ -177,7 +227,36 @@ function clearInviteCookie(): void {
   document.cookie = parts.join("; ")
 }
 
-function loadInviteByState(): Record<string, string> {
+function setPendingInviteStorage(token: string): void {
+  try {
+    const entry: StashedInvite = { token, expiresAt: Date.now() + INVITE_TTL_MS }
+    sessionStorage.setItem(INVITE_PENDING_KEY, JSON.stringify(entry))
+  } catch {
+    // Storage unavailable; short-lived cookie still covers it.
+  }
+}
+
+function peekPendingInviteStorage(): string | null {
+  try {
+    const raw = sessionStorage.getItem(INVITE_PENDING_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<StashedInvite>
+    if (
+      typeof parsed.token === "string" &&
+      parsed.token.trim() &&
+      typeof parsed.expiresAt === "number" &&
+      parsed.expiresAt > Date.now()
+    ) {
+      return parsed.token.trim()
+    }
+    sessionStorage.removeItem(INVITE_PENDING_KEY)
+    return null
+  } catch {
+    return null
+  }
+}
+
+function loadInviteByState(): Record<string, StashedInvite> {
   try {
     const raw = sessionStorage.getItem(INVITE_BY_STATE_KEY)
     if (!raw) return {}
@@ -185,17 +264,31 @@ function loadInviteByState(): Record<string, string> {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return {}
     }
-    const out: Record<string, string> = {}
-    for (const [state, token] of Object.entries(parsed as Record<string, unknown>)) {
-      if (typeof token === "string" && token.trim()) out[state] = token.trim()
+    const now = Date.now()
+    const out: Record<string, StashedInvite> = {}
+    let changed = false
+    for (const [state, val] of Object.entries(parsed as Record<string, unknown>)) {
+      if (
+        val &&
+        typeof val === "object" &&
+        typeof (val as StashedInvite).token === "string" &&
+        (val as StashedInvite).token.trim() &&
+        typeof (val as StashedInvite).expiresAt === "number" &&
+        (val as StashedInvite).expiresAt > now
+      ) {
+        out[state] = { token: (val as StashedInvite).token.trim(), expiresAt: (val as StashedInvite).expiresAt }
+      } else {
+        changed = true
+      }
     }
+    if (changed) saveInviteByState(out)
     return out
   } catch {
     return {}
   }
 }
 
-function saveInviteByState(map: Record<string, string>): void {
+function saveInviteByState(map: Record<string, StashedInvite>): void {
   if (Object.keys(map).length === 0) {
     sessionStorage.removeItem(INVITE_BY_STATE_KEY)
     return
@@ -205,42 +298,64 @@ function saveInviteByState(map: Record<string, string>): void {
 
 function stashInviteByState(state: string, token: string): void {
   const map = loadInviteByState()
-  map[state] = token
+  map[state] = { token, expiresAt: Date.now() + INVITE_TTL_MS }
   saveInviteByState(map)
 }
 
 function peekInviteByState(state: string): string | null {
-  return loadInviteByState()[state] ?? null
+  return loadInviteByState()[state]?.token ?? null
 }
 
-/** Prefer the state-keyed stash (this PKCE), then the first-party cookie. */
+/** Prefer the state-keyed stash (this PKCE), then in-tab pending storage, then the short-lived cookie. */
 export function peekStashedInvite(oauthState?: string | null): string | null {
   if (oauthState) {
     const byState = peekInviteByState(oauthState)
     if (byState) return byState
   }
-  return peekInviteCookie()
+  return peekPendingInviteStorage() ?? peekInviteCookie()
 }
 
 /**
- * Read `?invite=`, persist the first-party cookie, and strip the query so a
- * later Referer to Auth cannot leak the token.
+ * After OAuth callback completes, promotes any state-keyed invite into the pending
+ * slot so `/login` can ask the user to explicitly accept or decline it.
+ */
+export function promoteStashedInvite(oauthState?: string | null): string | null {
+  const token = peekStashedInvite(oauthState)
+  if (oauthState) {
+    const map = loadInviteByState()
+    if (oauthState in map) {
+      delete map[oauthState]
+      saveInviteByState(map)
+    }
+  }
+  if (token) {
+    setPendingInviteStorage(token)
+    setInviteCookie(token)
+  }
+  return token
+}
+
+/**
+ * Read `?invite=`, stash it with a short TTL (15 min), and strip the query so a
+ * later Referer to Auth cannot leak the token. Never redeems automatically.
  */
 export function captureInviteQuery(): string | null {
   const url = new URL(window.location.href)
   const fromQuery = url.searchParams.get(INVITE_QUERY)?.trim() || ""
   if (fromQuery) {
     setInviteCookie(fromQuery)
+    setPendingInviteStorage(fromQuery)
     url.searchParams.delete(INVITE_QUERY)
     const stripped = `${url.pathname}${url.search}${url.hash}`
     window.history.replaceState(window.history.state, "", stripped)
   }
-  return fromQuery || peekInviteCookie()
+  return fromQuery || peekStashedInvite()
 }
 
-/** Clear cookie + by-state stash: after a successful redeem, or one the invite itself refused. */
+/** Clear cookie + pending + by-state stash immediately after accept, decline, or refusal. */
 export function clearStashedInvite(oauthState?: string | null): void {
   clearInviteCookie()
+  sessionStorage.removeItem(INVITE_PENDING_KEY)
   if (oauthState) {
     const map = loadInviteByState()
     delete map[oauthState]
@@ -255,16 +370,17 @@ export async function beginLogin(returnTo = "/"): Promise<void> {
   if (!as.authorization_endpoint) {
     throw new Error("IdP discovery document has no authorization_endpoint")
   }
+  const safeTarget = safeReturnTo(returnTo)
   const state = oauth.generateRandomState()
   const nonce = oauth.generateRandomNonce()
   const verifier = oauth.generateRandomCodeVerifier()
   const challenge = await oauth.calculatePKCECodeChallenge(verifier)
-  const pkce: PkceState = { state, nonce, verifier, returnTo }
+  const pkce: PkceState = { state, nonce, verifier, returnTo: safeTarget }
   sessionStorage.setItem(PKCE_KEY, JSON.stringify(pkce))
 
   // CSRF `state` stays a nonce. Key the invite by that state on this origin.
   // Never put the token in OAuth `state` or on `/authorize`.
-  const invite = peekInviteCookie()
+  const invite = peekStashedInvite()
   if (invite) {
     stashInviteByState(state, invite)
   }
@@ -334,11 +450,12 @@ async function completeLoginOnce(search: string): Promise<string> {
   saveTokens({
     access_token: result.access_token,
     refresh_token: result.refresh_token,
+    id_token: result.id_token,
     expires_at: computeExpiresAt(expiresIn),
   })
   sessionStorage.removeItem(PKCE_KEY)
 
-  return pkce.returnTo || "/"
+  return safeReturnTo(pkce.returnTo)
 }
 
 function computeExpiresAt(expiresIn: number): number {
@@ -350,6 +467,7 @@ let refreshInflight: Promise<TokenSet> | null = null
 
 async function refreshTokensOnce(refreshToken: string): Promise<TokenSet> {
   const gen = sessionGeneration
+  const previousIdToken = loadTokens()?.id_token
   const { httpOptions } = issuerConfig()
   const { as } = await authorizationServer()
   const res = await oauth.refreshTokenGrantRequest(as, client, clientAuth, refreshToken, httpOptions)
@@ -375,6 +493,7 @@ async function refreshTokensOnce(refreshToken: string): Promise<TokenSet> {
   const tokens: TokenSet = {
     access_token: result.access_token,
     refresh_token: result.refresh_token ?? refreshToken,
+    id_token: result.id_token ?? previousIdToken,
     expires_at: computeExpiresAt(expiresIn),
   }
   saveTokens(tokens)

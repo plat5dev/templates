@@ -1,0 +1,19 @@
+# Operator gateway AuthZEN policy for unscoped service requests (resource.type == "service").
+# Evaluates operator JWT claims forwarded under subject.properties.claims (configured in operator.yml).
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  resource: "service"
+  rules:
+    - actions: ["get", "head", "post", "put", "patch", "delete"]
+      effect: EFFECT_ALLOW
+      roles: ["*"]
+      condition:
+        match:
+          expr: 'has(P.attr.claims) && has(P.attr.claims.roles) && ("operator" in P.attr.claims.roles || "support-admin" in P.attr.claims.roles)'
+    - actions: ["get", "head"]
+      effect: EFFECT_ALLOW
+      roles: ["*"]
+      condition:
+        match:
+          expr: 'has(P.attr.claims) && has(P.attr.claims.roles) && "support-readonly" in P.attr.claims.roles'
