@@ -14,7 +14,7 @@ on:
 permissions: {}
 
 env:
-  PLAT5_VERSION: v0.22.1
+  PLAT5_VERSION: v0.22.2
 
 jobs:
   validate-and-plan:
