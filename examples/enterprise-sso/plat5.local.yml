@@ -2,8 +2,8 @@
 project_id: enterprise-sso
 cli: ">=0.21.0"
 versions:
-  plat5: v0.23.0
-  operator: v0.13.0
+  plat5: v0.23.1
+  operator: v0.13.1
 modules:
   auth: false
   operator: true
