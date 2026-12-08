@@ -2,8 +2,8 @@
 project_id: topaz-documents
 cli: ">=0.21.0"
 versions:
-  plat5: v0.23.2
-  auth: v0.7.2
+  plat5: v0.24.0
+  auth: v0.8.0
 modules:
   auth: true
   operator: false

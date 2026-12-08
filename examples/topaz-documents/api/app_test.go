@@ -625,23 +625,28 @@ func TestSignatureVerificationV2(t *testing.T) {
 	custPub := custPriv.Public().(ed25519.PublicKey)
 	now := time.Unix(1700000000, 0).UTC()
 	verifier, err := newSignatureVerifierFromEnv(func(k string) string {
-		if k == "UPSTREAM_SIGNING_PUBLIC_KEYS" {
+		switch k {
+		case "UPSTREAM_SIGNING_PUBLIC_KEYS":
 			return "k1=" + base64.RawURLEncoding.EncodeToString(custPub)
+		case "REQUIRE_UPSTREAM_SIGNATURE":
+			return "true"
+		case "UPSTREAM_SIGNING_AUTHORITIES":
+			return "api:3000"
+		default:
+			return ""
 		}
-		return ""
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	verifier.now = func() time.Time { return now }
 
-	topaz := newFakeTopaz(t)
 	db, err := openDB(context.Background(), ":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	tc := newTopazClient(topaz.srv.URL, "")
+	tc := newTopazClient("http://unused", "")
 	app := newApp(
 		newNodeWrapperHandler("http://unused", tc),
 		newDocumentHandler(newDocumentStore(db), tc),
@@ -649,15 +654,14 @@ func TestSignatureVerificationV2(t *testing.T) {
 		verifier,
 	)
 
-	sign := func(plane, method, path string, body []byte, p5 map[string]string) *http.Request {
-		req := httptest.NewRequest(method, "http://api:3000"+path, bytes.NewReader(body))
-		req.Host = "api:3000"
+	signHost := func(plane, host, method, path string, body []byte, digest string, p5 map[string]string) *http.Request {
+		req := httptest.NewRequest(method, "http://"+host+path, bytes.NewReader(body))
+		req.Host = host
 		req.Header.Set("X-Request-ID", "req-sig")
-		digest := ""
 		if len(body) > 0 {
 			req.Header.Set("Content-Type", "application/json")
-			sum := sha256.Sum256(body)
-			digest = "sha-256=:" + base64.StdEncoding.EncodeToString(sum[:]) + ":"
+		}
+		if digest != "" {
 			req.Header.Set(headerContentDigest, digest)
 		}
 		type kv struct{ k, v string }
@@ -666,9 +670,14 @@ func TestSignatureVerificationV2(t *testing.T) {
 			req.Header.Set(k, v)
 			sorted = append(sorted, kv{strings.ToLower(k), v})
 		}
-		sort.Slice(sorted, func(i, j int) bool { return sorted[i].k < sorted[j].k })
+		sort.Slice(sorted, func(i, j int) bool {
+			if sorted[i].k != sorted[j].k {
+				return sorted[i].k < sorted[j].k
+			}
+			return sorted[i].v < sorted[j].v
+		})
 		var b strings.Builder
-		fmt.Fprintf(&b, "v2\n%s\nk1\n%d\napi:3000\n%s\n%s\nreq-sig\n%s\n", plane, now.Unix(), method, path, digest)
+		fmt.Fprintf(&b, "v2\n%s\nk1\n%d\n%s\n%s\n%s\nreq-sig\n%s\n", plane, now.Unix(), strings.ToLower(host), method, path, digest)
 		for _, h := range sorted {
 			b.WriteString(h.k + ":" + h.v + "\n")
 		}
@@ -677,14 +686,139 @@ func TestSignatureVerificationV2(t *testing.T) {
 		return req
 	}
 
-	// Valid signed request succeeds.
+	signWithDigest := func(plane, method, path string, body []byte, digest string, p5 map[string]string) *http.Request {
+		return signHost(plane, "api:3000", method, path, body, digest, p5)
+	}
+
+	sign := func(plane, method, path string, body []byte, p5 map[string]string) *http.Request {
+		digest := ""
+		if len(body) <= maxDigestBodyBytes {
+			sum := sha256.Sum256(body)
+			digest = "sha-256=:" + base64.StdEncoding.EncodeToString(sum[:]) + ":"
+		}
+		return signWithDigest(plane, method, path, body, digest, p5)
+	}
+
+	// Valid signed GET with empty-body Content-Digest succeeds.
 	res, err := app.Test(sign("customer", http.MethodGet, "/users/usr-1/profile", nil, map[string]string{"X-Plat5-User-Id": "usr-1"}))
 	if err != nil || res.StatusCode != http.StatusOK {
 		t.Fatalf("valid signed request: %v %d", err, res.StatusCode)
+	}
+	// Empty body without Content-Digest returns 401.
+	res, err = app.Test(signWithDigest("customer", http.MethodGet, "/users/usr-1/profile", nil, "", map[string]string{"X-Plat5-User-Id": "usr-1"}))
+	if err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("missing Content-Digest on empty body: %v %d, want 401", err, res.StatusCode)
+	}
+	// Valid signed PUT with Content-Digest succeeds.
+	putBody := []byte(`{"bio":"signed"}`)
+	res, err = app.Test(sign("customer", http.MethodPut, "/users/usr-1/profile", putBody, map[string]string{"X-Plat5-User-Id": "usr-1"}))
+	if err != nil || res.StatusCode != http.StatusOK {
+		t.Fatalf("valid signed PUT: %v %d", err, res.StatusCode)
+	}
+	// Non-empty body (<= 64 KiB) without Content-Digest returns 401.
+	res, err = app.Test(signWithDigest("customer", http.MethodPut, "/users/usr-1/profile", putBody, "", map[string]string{"X-Plat5-User-Id": "usr-1"}))
+	if err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("missing Content-Digest on non-empty body: %v %d, want 401", err, res.StatusCode)
+	}
+	// Body > 64 KiB: omitted Content-Digest passes signature verification (reaches handler -> 422),
+	// while present-but-wrong Content-Digest returns 401.
+	largeBody := []byte(`{"bio":"` + strings.Repeat("a", maxDigestBodyBytes+16) + `"}`)
+	res, err = app.Test(signWithDigest("customer", http.MethodPut, "/users/usr-1/profile", largeBody, "", map[string]string{"X-Plat5-User-Id": "usr-1"}))
+	if err != nil || res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("large body without Content-Digest: %v %d, want 422", err, res.StatusCode)
+	}
+	emptyDigest := "sha-256=:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=:"
+	res, err = app.Test(signWithDigest("customer", http.MethodPut, "/users/usr-1/profile", largeBody, emptyDigest, map[string]string{"X-Plat5-User-Id": "usr-1"}))
+	if err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("large body with wrong Content-Digest: %v %d, want 401", err, res.StatusCode)
 	}
 	// Wrong plane returns 401.
 	res, err = app.Test(sign("operator", http.MethodGet, "/users/usr-1/profile", nil, map[string]string{"X-Plat5-User-Id": "usr-1"}))
 	if err != nil || res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("wrong plane: %v %d, want 401", err, res.StatusCode)
+	}
+
+	// Duplicate X-Plat5-Signature, Content-Digest, or X-Request-ID headers return 401.
+	dupSig := sign("customer", http.MethodGet, "/users/usr-1/profile", nil, map[string]string{"X-Plat5-User-Id": "usr-1"})
+	dupSig.Header.Add(headerSignature, dupSig.Header.Get(headerSignature))
+	if res, err = app.Test(dupSig); err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("duplicate X-Plat5-Signature: %v %d, want 401", err, res.StatusCode)
+	}
+	dupDigest := sign("customer", http.MethodGet, "/users/usr-1/profile", nil, map[string]string{"X-Plat5-User-Id": "usr-1"})
+	dupDigest.Header.Add(headerContentDigest, dupDigest.Header.Get(headerContentDigest))
+	if res, err = app.Test(dupDigest); err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("duplicate Content-Digest: %v %d, want 401", err, res.StatusCode)
+	}
+	dupReqID := sign("customer", http.MethodGet, "/users/usr-1/profile", nil, map[string]string{"X-Plat5-User-Id": "usr-1"})
+	dupReqID.Header.Add("X-Request-ID", "req-sig-2")
+	if res, err = app.Test(dupReqID); err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("duplicate X-Request-ID: %v %d, want 401", err, res.StatusCode)
+	}
+
+	// Strict parser rejects leading +/0 timestamps, non-canonical base64url bits, and CR/LF in sig.
+	zeroSigB64 := base64.RawURLEncoding.EncodeToString(make([]byte, ed25519.SignatureSize))
+	for _, badHdr := range []string{
+		fmt.Sprintf("v2,plane=customer,kid=k1,t=+1700000000,sig=%s", zeroSigB64),
+		fmt.Sprintf("v2,plane=customer,kid=k1,t=01700000000,sig=%s", zeroSigB64),
+		fmt.Sprintf("v2,plane=customer,kid=k1,t=1700000000,sig=%sB", zeroSigB64[:len(zeroSigB64)-1]),
+		fmt.Sprintf("v2,plane=customer,kid=k1,t=1700000000,sig=%s\n%s", zeroSigB64[:10], zeroSigB64[10:]),
+	} {
+		if _, _, _, _, perr := parseSignatureV2(badHdr); perr == nil {
+			t.Fatalf("parseSignatureV2(%q): expected error", badHdr)
+		}
+	}
+
+	// UPSTREAM_SIGNING_AUTHORITIES rejects mismatched authority.
+	res, err = app.Test(signHost("customer", "evil:3000", http.MethodGet, "/users/usr-1/profile", nil, emptyDigest, map[string]string{"X-Plat5-User-Id": "usr-1"}))
+	if err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("disallowed authority: %v %d, want 401", err, res.StatusCode)
+	}
+
+	// Staged rollout: REQUIRE_UPSTREAM_SIGNATURE=true rejects unsigned requests;
+	// REQUIRE_UPSTREAM_SIGNATURE=false allows unsigned requests while still rejecting invalid/duplicate signatures.
+	unsigned := httptest.NewRequest(http.MethodGet, "http://api:3000/users/usr-1/profile", nil)
+	unsigned.Host = "api:3000"
+	unsigned.Header.Set("X-Plat5-User-Id", "usr-1")
+	if res, err = app.Test(unsigned); err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unsigned with REQUIRE_UPSTREAM_SIGNATURE=true: %v %d, want 401", err, res.StatusCode)
+	}
+
+	stagedVerifier, err := newSignatureVerifierFromEnv(func(k string) string {
+		switch k {
+		case "UPSTREAM_SIGNING_PUBLIC_KEYS":
+			return "k1=" + base64.RawURLEncoding.EncodeToString(custPub)
+		case "REQUIRE_UPSTREAM_SIGNATURE":
+			return "false"
+		default:
+			return ""
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stagedVerifier.now = func() time.Time { return now }
+	stagedApp := newApp(
+		newNodeWrapperHandler("http://unused", tc),
+		newDocumentHandler(newDocumentStore(db), tc),
+		newProfileHandler(newProfileStore(db)),
+		stagedVerifier,
+	)
+	unsigned = httptest.NewRequest(http.MethodGet, "http://api:3000/users/usr-1/profile", nil)
+	unsigned.Host = "api:3000"
+	unsigned.Header.Set("X-Plat5-User-Id", "usr-1")
+	if res, err = stagedApp.Test(unsigned); err != nil || res.StatusCode != http.StatusOK {
+		t.Fatalf("unsigned with REQUIRE_UPSTREAM_SIGNATURE=false: %v %d, want 200", err, res.StatusCode)
+	}
+	badSig := httptest.NewRequest(http.MethodGet, "http://api:3000/users/usr-1/profile", nil)
+	badSig.Host = "api:3000"
+	badSig.Header.Set("X-Plat5-User-Id", "usr-1")
+	badSig.Header.Set(headerSignature, "v2,plane=customer,kid=k1,t=1700000000,sig="+zeroSigB64)
+	if res, err = stagedApp.Test(badSig); err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("invalid sig with REQUIRE_UPSTREAM_SIGNATURE=false: %v %d, want 401", err, res.StatusCode)
+	}
+	dupStaged := sign("customer", http.MethodGet, "/users/usr-1/profile", nil, map[string]string{"X-Plat5-User-Id": "usr-1"})
+	dupStaged.Header.Add(headerSignature, dupStaged.Header.Get(headerSignature))
+	if res, err = stagedApp.Test(dupStaged); err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("duplicate sig with REQUIRE_UPSTREAM_SIGNATURE=false: %v %d, want 401", err, res.StatusCode)
 	}
 }

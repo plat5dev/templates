@@ -12,6 +12,7 @@ export const HEADER_CONTENT_DIGEST = "content-digest";
 export const HEADER_AUDIT_DETAILS = "X-Plat5-Audit-Details";
 export const HEADER_AUDIT_CREATED = "X-Plat5-Audit-Created";
 export const MAX_BODY_BYTES = 1 << 20;
+const MAX_DIGEST_BODY_BYTES = 64 << 10;
 const MAX_SKEW_SEC = 60;
 const MAX_AUDIT_BYTES = 4096;
 const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
@@ -100,10 +101,40 @@ export function buildAuditHeaders(opts: { createdId?: string; details?: Record<s
   return headers;
 }
 
+export type PrecheckDecision = "skip" | "verify" | "reject";
+
 export interface SignatureVerifier {
   enabled(): boolean;
+  requireSignature(): boolean;
+  precheck(req: Request): PrecheckDecision;
   verify(req: Request, body: Buffer): boolean;
   setNow(fn: () => number): void;
+}
+
+function parseAuthorities(raw: string | undefined): Set<string> {
+  const out = new Set<string>();
+  if (!raw || !raw.trim()) return out;
+  for (const part of raw.split(",")) {
+    const a = part.trim().toLowerCase();
+    if (!a) continue;
+    for (let i = 0; i < a.length; i++) {
+      const code = a.charCodeAt(i);
+      if (
+        code <= 0x20 ||
+        code >= 0x7f ||
+        code === 0x2f ||
+        code === 0x3f ||
+        code === 0x23 ||
+        code === 0x40
+      ) {
+        throw new Error(
+          `UPSTREAM_SIGNING_AUTHORITIES: invalid authority "${part}": want host[:port] without scheme, path, or whitespace`,
+        );
+      }
+    }
+    out.add(a);
+  }
+  return out;
 }
 
 function parsePublicKeys(raw: string | undefined): Map<string, KeyObject> {
@@ -122,7 +153,9 @@ function parsePublicKeys(raw: string | undefined): Map<string, KeyObject> {
     }
     if (!/^[A-Za-z0-9_-]+$/.test(b64)) throw new Error("public key must be unpadded base64url");
     const pubBytes = Buffer.from(b64, "base64url");
-    if (pubBytes.length !== 32) throw new Error("public key must decode to 32 bytes");
+    if (pubBytes.length !== 32 || pubBytes.toString("base64url") !== b64) {
+      throw new Error("public key must decode to 32 bytes");
+    }
     if (!kid) kid = createHash("sha256").update(pubBytes).digest("hex").slice(0, 16);
     if (out.has(kid)) throw new Error(`duplicate kid "${kid}"`);
     out.set(kid, createPublicKey({
@@ -139,6 +172,7 @@ export function createSignatureVerifierFromEnv(
 ): SignatureVerifier {
   const customerKeys = parsePublicKeys(env.UPSTREAM_SIGNING_PUBLIC_KEYS);
   const operatorKeys = parsePublicKeys(env.OPERATOR_SIGNING_PUBLIC_KEYS);
+  const authorities = parseAuthorities(env.UPSTREAM_SIGNING_AUTHORITIES);
   const reqRaw = (env.REQUIRE_UPSTREAM_SIGNATURE ?? "").trim().toLowerCase();
   const requireSig = reqRaw === "true" || reqRaw === "1";
   if (reqRaw !== "" && !requireSig && reqRaw !== "false" && reqRaw !== "0") {
@@ -150,56 +184,91 @@ export function createSignatureVerifierFromEnv(
     );
   }
   let nowSec = () => Math.floor(Date.now() / 1000);
+  const isEnabled = () => customerKeys.size > 0 || operatorKeys.size > 0;
+
+  function parseRequestMeta(req: Request) {
+    const raw = (req.headers.get(HEADER_SIGNATURE) ?? "").trim();
+    const parts = raw.split(",");
+    if (parts.length !== 5 || parts[0] !== "v2") return null;
+    const fields = new Map<string, string>();
+    for (const p of parts.slice(1)) {
+      const eq = p.indexOf("=");
+      if (eq === -1) return null;
+      const k = p.slice(0, eq);
+      if (fields.has(k)) return null;
+      fields.set(k, p.slice(eq + 1));
+    }
+    const plane = fields.get("plane") ?? "";
+    const kid = fields.get("kid") ?? "";
+    const tStr = fields.get("t") ?? "";
+    const sigB64 = fields.get("sig") ?? "";
+    if ((plane !== "customer" && plane !== "operator") || !KID_RE.test(kid) || !/^[1-9][0-9]*$/.test(tStr)) {
+      return null;
+    }
+    if (!/^[A-Za-z0-9_-]+$/.test(sigB64)) return null;
+    const sig = Buffer.from(sigB64, "base64url");
+    if (sig.length !== 64 || sig.toString("base64url") !== sigB64) return null;
+
+    const pub = plane === "customer" ? customerKeys.get(kid) : operatorKeys.get(kid);
+    if (!pub) return null;
+    const ts = Number(tStr);
+    if (!Number.isSafeInteger(ts) || ts <= 0 || Math.abs(nowSec() - ts) > MAX_SKEW_SEC) return null;
+
+    const url = new URL(req.url);
+    const authority = (req.headers.get("host") ?? url.host).trim().toLowerCase();
+    if (!authority || (authorities.size > 0 && !authorities.has(authority))) return null;
+
+    const digestRaw = req.headers.get(HEADER_CONTENT_DIGEST);
+    if (digestRaw !== null && digestRaw.includes(",")) return null;
+    const digest = (digestRaw ?? "").trim();
+
+    return { plane, kid, ts, sig, pub, url, authority, digest };
+  }
 
   return {
-    enabled: () => customerKeys.size > 0 || operatorKeys.size > 0,
+    enabled: isEnabled,
+    requireSignature: () => requireSig,
     setNow: (fn) => { nowSec = fn; },
+    precheck(req) {
+      if (!isEnabled()) {
+        return requireSig ? "reject" : "skip";
+      }
+      if (!req.headers.has(HEADER_SIGNATURE)) {
+        return requireSig ? "reject" : "skip";
+      }
+      return parseRequestMeta(req) ? "verify" : "reject";
+    },
     verify(req, body) {
-      const raw = (req.headers.get(HEADER_SIGNATURE) ?? "").trim();
-      const parts = raw.split(",");
-      if (parts.length !== 5 || parts[0] !== "v2") return false;
-      const fields = new Map<string, string>();
-      for (const p of parts.slice(1)) {
-        const eq = p.indexOf("=");
-        if (eq === -1) return false;
-        const k = p.slice(0, eq);
-        if (fields.has(k)) return false;
-        fields.set(k, p.slice(eq + 1));
-      }
-      const plane = fields.get("plane") ?? "";
-      const kid = fields.get("kid") ?? "";
-      const tStr = fields.get("t") ?? "";
-      const sigB64 = fields.get("sig") ?? "";
-      if ((plane !== "customer" && plane !== "operator") || !KID_RE.test(kid) || !/^\d+$/.test(tStr)) {
-        return false;
-      }
-      if (!/^[A-Za-z0-9_-]+$/.test(sigB64)) return false;
-      const sig = Buffer.from(sigB64, "base64url");
-      if (sig.length !== 64) return false;
+      if (!isEnabled()) return !requireSig;
+      if (!req.headers.has(HEADER_SIGNATURE)) return !requireSig;
 
-      const pub = plane === "customer" ? customerKeys.get(kid) : operatorKeys.get(kid);
-      if (!pub) return false;
-      const ts = Number(tStr);
-      if (!Number.isSafeInteger(ts) || ts <= 0 || Math.abs(nowSec() - ts) > MAX_SKEW_SEC) return false;
+      const meta = parseRequestMeta(req);
+      if (!meta) return false;
+      const { plane, kid, ts, sig, pub, url, authority, digest } = meta;
 
-      const url = new URL(req.url);
-      const authority = (req.headers.get("host") ?? url.host).trim().toLowerCase();
-      if (!authority) return false;
-
-      const digest = (req.headers.get(HEADER_CONTENT_DIGEST) ?? "").trim();
       if (digest) {
         const expected = `sha-256=:${createHash("sha256").update(body).digest("base64")}:`;
         const a = Buffer.from(digest, "utf8");
         const b = Buffer.from(expected, "utf8");
         if (a.length !== b.length || !timingSafeEqual(a, b)) return false;
+      } else if (body.length <= MAX_DIGEST_BODY_BYTES) {
+        return false;
       }
 
+      // Fetch Headers combines duplicate wire headers with ", " (and only exposes getAll for
+      // set-cookie). Plat5 gateways emit each X-Plat5-* header once, so any injected duplicate
+      // changes the combined value and fails Ed25519 verification; we preserve commas inside
+      // single values such as X-Plat5-Operator-Reason and sort by UTF-8 byte order.
       const p5: Array<[string, string]> = [];
       req.headers.forEach((value, name) => {
         const low = name.toLowerCase();
         if (low.startsWith("x-plat5-") && low !== HEADER_SIGNATURE) p5.push([low, value]);
       });
-      p5.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
+      p5.sort(
+        (a, b) =>
+          Buffer.compare(Buffer.from(a[0], "utf8"), Buffer.from(b[0], "utf8")) ||
+          Buffer.compare(Buffer.from(a[1], "utf8"), Buffer.from(b[1], "utf8")),
+      );
 
       const reqId = req.headers.get("x-request-id") ?? "";
       const lines = [
@@ -213,13 +282,23 @@ export function createSignatureVerifierFromEnv(
   };
 }
 
+export function precheckRequest(req: Request, verifier: SignatureVerifier | null): PrecheckDecision {
+  if (!verifier || new URL(req.url).pathname.startsWith("/health/")) {
+    return "skip";
+  }
+  return verifier.precheck(req);
+}
+
 export function verifyRequestEffect(
   req: Request,
   rawBody: Buffer,
   verifier: SignatureVerifier | null,
 ): Effect.Effect<void, Plat5Error> {
-  if (!verifier || !verifier.enabled() || new URL(req.url).pathname.startsWith("/health/")) {
+  if (!verifier || new URL(req.url).pathname.startsWith("/health/")) {
     return Effect.void;
+  }
+  if (!verifier.enabled()) {
+    return verifier.requireSignature() ? Effect.fail(errUnauthorized()) : Effect.void;
   }
   return verifier.verify(req, rawBody) ? Effect.void : Effect.fail(errUnauthorized());
 }

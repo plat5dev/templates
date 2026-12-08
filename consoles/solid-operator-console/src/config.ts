@@ -45,7 +45,7 @@ export function resolveConfig(opts: {
     gatewayUrl: setting("gatewayUrl", "VITE_GATEWAY_URL", "http://localhost:5410").replace(/\/$/, ""),
     issuer: setting("issuer", "VITE_AUTH_ISSUER", "http://localhost:5411").replace(/\/$/, ""),
     clientId: setting("clientId", "VITE_AUTH_CLIENT_ID", "operator-console"),
-    scopes: setting("scopes", "VITE_AUTH_SCOPES") || "openid profile email",
+    scopes: setting("scopes", "VITE_AUTH_SCOPES") || "openid email",
     audience: setting("audience", "VITE_AUTH_AUDIENCE"),
     redirectUri: origin ? `${origin}/callback` : "/callback",
   }

@@ -56,7 +56,7 @@ The `Dockerfile` builds a static SPA served by non-root `nginxinc/nginx-unprivil
 | `AUTH_CLIENT_ID` | `VITE_AUTH_CLIENT_ID` | `plat5` | Required in prod |
 | `AUTH_REDIRECT_URI` | `VITE_AUTH_REDIRECT_URI` | `{window.location.origin}/callback` | Optional |
 | `AUTH_AUDIENCE` | `VITE_AUTH_AUDIENCE` | (unset) | Optional |
-| `AUTH_SCOPES` | `VITE_AUTH_SCOPES` | `openid profile email` | Optional |
+| `AUTH_SCOPES` | `VITE_AUTH_SCOPES` | `openid email` | Optional |
 | `AUTH_SUBJECT_CLAIM` | `VITE_AUTH_SUBJECT_CLAIM` | `sub` | Optional |
 
 ## Production security note (SPA vs. BFF)

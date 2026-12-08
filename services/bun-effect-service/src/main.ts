@@ -8,11 +8,13 @@ import {
   errInvalidRequest,
   errNotFound,
   errPayloadTooLarge,
+  errUnauthorized,
   errValidation,
   errorResponse,
   extractPlat5Context,
+  precheckRequest,
   verifyRequestEffect,
-  type Plat5Error,
+  Plat5Error,
   type SignatureVerifier,
 } from "./plat5.ts";
 
@@ -29,20 +31,36 @@ function escapeRegex(value: string): string {
 }
 
 function readBoundedBody(req: Request): Effect.Effect<Buffer, Plat5Error> {
-  if (req.method === "GET" || req.method === "HEAD") {
+  // Check req.body directly rather than skipping GET/HEAD so any non-empty body
+  // sent on GET/HEAD still gets hashed and checked against Content-Digest, while
+  // bodyless Fetch Requests (req.body === null) resolve immediately.
+  if (!req.body) {
     return Effect.succeed(Buffer.alloc(0));
   }
   return Effect.tryPromise({
     try: async () => {
-      const ab = await req.arrayBuffer();
-      return Buffer.from(ab);
+      const reader = req.body!.getReader();
+      const chunks: Buffer[] = [];
+      let total = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value || value.byteLength === 0) continue;
+          total += value.byteLength;
+          if (total > MAX_BODY_BYTES) {
+            await reader.cancel().catch(() => {});
+            throw errPayloadTooLarge();
+          }
+          chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      return chunks.length === 0 ? Buffer.alloc(0) : Buffer.concat(chunks, total);
     },
-    catch: () => errInvalidRequest("Unable to read request body."),
-  }).pipe(
-    Effect.flatMap((buf) =>
-      buf.length > MAX_BODY_BYTES ? Effect.fail(errPayloadTooLarge()) : Effect.succeed(buf),
-    ),
-  );
+    catch: (err) => (err instanceof Plat5Error ? err : errInvalidRequest("Unable to read request body.")),
+  });
 }
 
 function decodeCreateItem(req: Request, rawBody: Buffer): Effect.Effect<{ name: string }, Plat5Error> {
@@ -88,8 +106,14 @@ export function createPublicHandler(cfg: ServiceConfig): (req: Request) => Promi
 
   const handleRequest = (req: Request): Effect.Effect<Response, Plat5Error> =>
     Effect.gen(function* () {
+      const decision = precheckRequest(req, cfg.verifier);
+      if (decision === "reject") {
+        return yield* Effect.fail(errUnauthorized());
+      }
       const rawBody = yield* readBoundedBody(req);
-      yield* verifyRequestEffect(req, rawBody, cfg.verifier);
+      if (decision === "verify") {
+        yield* verifyRequestEffect(req, rawBody, cfg.verifier);
+      }
 
       const url = new URL(req.url);
       const p5 = extractPlat5Context(req);

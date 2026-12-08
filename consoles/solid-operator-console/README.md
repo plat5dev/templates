@@ -34,7 +34,7 @@ Local `bun run dev` defaults to the `plat5 start` operator stack (`http://localh
 | `GATEWAY_URL` | `VITE_GATEWAY_URL` | `http://localhost:5410` | Required in prod. Gateway origin; `CORS_ALLOWED_ORIGINS` must include console origin |
 | `AUTH_ISSUER` | `VITE_AUTH_ISSUER` | `http://localhost:5411` | Required in prod. Must match gateway `AUTH_ISSUER` exactly |
 | `AUTH_CLIENT_ID` | `VITE_AUTH_CLIENT_ID` | `operator-console` | Required in prod. Public PKCE client; redirect URI `<origin>/callback` |
-| `AUTH_SCOPES` | `VITE_AUTH_SCOPES` | `openid profile email` | Optional |
+| `AUTH_SCOPES` | `VITE_AUTH_SCOPES` | `openid email` | Optional |
 | `AUTH_AUDIENCE` | `VITE_AUTH_AUDIENCE` | (unset) | Optional. Sent as `audience` on `/authorize` (e.g. Auth0) |
 
 Plain `http` issuers are refused except on `localhost` and `127.0.0.1`.

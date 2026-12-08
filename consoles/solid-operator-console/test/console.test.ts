@@ -101,17 +101,18 @@ describe("config resolution", () => {
     const { missingSettings, config } = resolveConfig({ dev: false, runtime: {}, env: {}, origin: "https://ops.example.com" })
     expect(missingSettings).toEqual(["GATEWAY_URL", "AUTH_ISSUER", "AUTH_CLIENT_ID"])
     expect(config.gatewayUrl).toBe("")
-    expect(config.scopes).toBe("openid profile email")
+    expect(config.scopes).toBe("openid email")
   })
 
   test("uses localhost defaults only in DEV and prioritizes runtime over VITE_*", () => {
     const devRes = resolveConfig({ dev: true, runtime: {}, env: {}, origin: "http://localhost:5412" })
     expect(devRes.missingSettings).toEqual([])
     expect(devRes.config.gatewayUrl).toBe("http://localhost:5410")
+    expect(devRes.config.scopes).toBe("openid email")
 
     const prodRes = resolveConfig({
       dev: false,
-      runtime: { gatewayUrl: "https://ops-gw.example.com/", scopes: "openid email" },
+      runtime: { gatewayUrl: "https://ops-gw.example.com/", scopes: "openid profile email" },
       env: {
         VITE_GATEWAY_URL: "https://build-gw.example.com",
         VITE_AUTH_ISSUER: "https://ops-idp.example.com",
@@ -120,7 +121,7 @@ describe("config resolution", () => {
     })
     expect(prodRes.missingSettings).toEqual([])
     expect(prodRes.config.gatewayUrl).toBe("https://ops-gw.example.com")
-    expect(prodRes.config.scopes).toBe("openid email")
+    expect(prodRes.config.scopes).toBe("openid profile email")
   })
 })
 

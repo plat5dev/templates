@@ -101,16 +101,18 @@ describe("config resolution", () => {
     const { missingSettings, config } = resolveConfig({ dev: false, runtime: {}, env: {}, origin: "https://app.example.com" })
     expect(missingSettings).toEqual(["GATEWAY_URL", "AUTH_ISSUER", "AUTH_CLIENT_ID"])
     expect(config.gatewayUrl).toBe("")
+    expect(config.authScopes).toBe("openid email")
   })
 
   test("uses localhost defaults only in DEV and prioritizes runtime over VITE_*", () => {
     const devRes = resolveConfig({ dev: true, runtime: {}, env: {}, origin: "http://localhost:3001" })
     expect(devRes.missingSettings).toEqual([])
     expect(devRes.config.gatewayUrl).toBe("http://localhost:5400")
+    expect(devRes.config.authScopes).toBe("openid email")
 
     const prodRes = resolveConfig({
       dev: false,
-      runtime: { gatewayUrl: "https://runtime.example.com/" },
+      runtime: { gatewayUrl: "https://runtime.example.com/", authScopes: "openid profile email" },
       env: {
         VITE_GATEWAY_URL: "https://build.example.com",
         VITE_AUTH_ISSUER: "https://idp.example.com",
@@ -119,6 +121,7 @@ describe("config resolution", () => {
     })
     expect(prodRes.missingSettings).toEqual([])
     expect(prodRes.config.gatewayUrl).toBe("https://runtime.example.com")
+    expect(prodRes.config.authScopes).toBe("openid profile email")
   })
 })
 

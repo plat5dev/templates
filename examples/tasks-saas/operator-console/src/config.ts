@@ -24,7 +24,7 @@ export const config = {
   gatewayUrl: setting("gatewayUrl", env.VITE_GATEWAY_URL, "http://localhost:5410").replace(/\/$/, ""),
   issuer: setting("issuer", env.VITE_AUTH_ISSUER, "http://localhost:5411"),
   clientId: setting("clientId", env.VITE_AUTH_CLIENT_ID, "operator-console"),
-  scopes: setting("scopes", env.VITE_AUTH_SCOPES) || "openid email profile",
+  scopes: setting("scopes", env.VITE_AUTH_SCOPES) || "openid email",
   audience: setting("audience", env.VITE_AUTH_AUDIENCE),
   redirectUri: `${window.location.origin}/callback`,
 } as const

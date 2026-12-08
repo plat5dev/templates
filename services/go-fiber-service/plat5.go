@@ -25,6 +25,7 @@ const (
 	headerAuditDetails  = "X-Plat5-Audit-Details"
 	headerAuditCreated  = "X-Plat5-Audit-Created"
 	maxSignatureSkewSec = int64(60)
+	maxDigestBodyBytes  = 64 << 10
 	maxAuditBytes       = 4096
 )
 
@@ -145,6 +146,8 @@ func setAuditDetails(c fiber.Ctx, details map[string]any) {
 type signatureVerifier struct {
 	customerKeys map[string]ed25519.PublicKey
 	operatorKeys map[string]ed25519.PublicKey
+	authorities  map[string]bool
+	requireSig   bool
 	now          func() time.Time
 }
 
@@ -157,6 +160,10 @@ func newSignatureVerifierFromEnv(getenv func(string) string) (*signatureVerifier
 	if err != nil {
 		return nil, fmt.Errorf("OPERATOR_SIGNING_PUBLIC_KEYS: %w", err)
 	}
+	auths, err := parseAuthorities(getenv("UPSTREAM_SIGNING_AUTHORITIES"))
+	if err != nil {
+		return nil, fmt.Errorf("UPSTREAM_SIGNING_AUTHORITIES: %w", err)
+	}
 	reqRaw := strings.ToLower(strings.TrimSpace(getenv("REQUIRE_UPSTREAM_SIGNATURE")))
 	requireSig := reqRaw == "true" || reqRaw == "1"
 	if reqRaw != "" && !requireSig && reqRaw != "false" && reqRaw != "0" {
@@ -165,7 +172,13 @@ func newSignatureVerifierFromEnv(getenv func(string) string) (*signatureVerifier
 	if requireSig && len(cust) == 0 && len(oper) == 0 {
 		return nil, errors.New("REQUIRE_UPSTREAM_SIGNATURE=true requires UPSTREAM_SIGNING_PUBLIC_KEYS or OPERATOR_SIGNING_PUBLIC_KEYS")
 	}
-	return &signatureVerifier{customerKeys: cust, operatorKeys: oper, now: time.Now}, nil
+	return &signatureVerifier{
+		customerKeys: cust,
+		operatorKeys: oper,
+		authorities:  auths,
+		requireSig:   requireSig,
+		now:          time.Now,
+	}, nil
 }
 
 func (v *signatureVerifier) enabled() bool {
@@ -174,7 +187,13 @@ func (v *signatureVerifier) enabled() bool {
 
 func (v *signatureVerifier) middleware() fiber.Handler {
 	return func(c fiber.Ctx) error {
-		if !v.enabled() || strings.HasPrefix(c.Path(), "/health/") {
+		if v == nil || strings.HasPrefix(c.Path(), "/health/") {
+			return c.Next()
+		}
+		if !v.enabled() {
+			if v.requireSig {
+				return errUnauthorized("invalid_upstream_signature")
+			}
 			return c.Next()
 		}
 		if err := v.verifyFiber(c); err != nil {
@@ -185,7 +204,41 @@ func (v *signatureVerifier) middleware() fiber.Handler {
 }
 
 func (v *signatureVerifier) verifyFiber(c fiber.Ctx) error {
-	plane, kid, ts, sig, err := parseSignatureV2(c.Get(headerSignature))
+	type hdr struct{ k, v string }
+	var p5 []hdr
+	var sigCount, digestCount, reqIDCount int
+	var sigRaw, digestRaw, reqID string
+	for k, vals := range c.GetReqHeaders() {
+		low := strings.ToLower(k)
+		switch {
+		case low == "x-plat5-signature":
+			for _, val := range vals {
+				sigCount++
+				sigRaw = val
+			}
+		case low == "content-digest":
+			for _, val := range vals {
+				digestCount++
+				digestRaw = val
+			}
+		case low == "x-request-id":
+			for _, val := range vals {
+				reqIDCount++
+				reqID = val
+			}
+		case strings.HasPrefix(low, "x-plat5-"):
+			for _, val := range vals {
+				p5 = append(p5, hdr{low, val})
+			}
+		}
+	}
+	if sigCount == 0 && !v.requireSig {
+		return nil
+	}
+	if sigCount != 1 || digestCount > 1 || reqIDCount > 1 {
+		return errors.New("missing or duplicate signature-bound header")
+	}
+	plane, kid, ts, sig, err := parseSignatureV2(sigRaw)
 	if err != nil {
 		return err
 	}
@@ -206,23 +259,19 @@ func (v *signatureVerifier) verifyFiber(c fiber.Ctx) error {
 	if auth == "" {
 		return errors.New("missing authority")
 	}
-	digest := strings.TrimSpace(c.Get(headerContentDigest))
+	if len(v.authorities) > 0 && !v.authorities[auth] {
+		return errors.New("authority not allowed")
+	}
+	body := c.Body()
+	digest := strings.TrimSpace(digestRaw)
 	if digest != "" {
-		sum := sha256.Sum256(c.Body())
+		sum := sha256.Sum256(body)
 		expected := "sha-256=:" + base64.StdEncoding.EncodeToString(sum[:]) + ":"
 		if subtle.ConstantTimeCompare([]byte(digest), []byte(expected)) != 1 {
 			return errors.New("content digest mismatch")
 		}
-	}
-	type hdr struct{ k, v string }
-	var p5 []hdr
-	for k, vals := range c.GetReqHeaders() {
-		low := strings.ToLower(k)
-		if strings.HasPrefix(low, "x-plat5-") && low != "x-plat5-signature" {
-			for _, val := range vals {
-				p5 = append(p5, hdr{low, val})
-			}
-		}
+	} else if len(body) <= maxDigestBodyBytes {
+		return errors.New("missing content digest")
 	}
 	sort.Slice(p5, func(i, j int) bool {
 		if p5[i].k != p5[j].k {
@@ -232,7 +281,7 @@ func (v *signatureVerifier) verifyFiber(c fiber.Ctx) error {
 	})
 	var b strings.Builder
 	fmt.Fprintf(&b, "v2\n%s\n%s\n%d\n%s\n%s\n%s\n%s\n%s\n",
-		plane, kid, ts, auth, strings.ToUpper(c.Method()), string(c.Request().RequestURI()), c.Get("X-Request-ID"), digest)
+		plane, kid, ts, auth, strings.ToUpper(c.Method()), string(c.Request().RequestURI()), reqID, digest)
 	for _, h := range p5 {
 		b.WriteString(h.k + ":" + h.v + "\n")
 	}
@@ -266,13 +315,19 @@ func parseSignatureV2(raw string) (plane, kid string, ts int64, sig []byte, err 
 			}
 			kid = val
 		case "t":
+			if !isStrictPosInt(val) {
+				return "", "", 0, nil, errors.New("invalid timestamp")
+			}
 			n, perr := strconv.ParseInt(val, 10, 64)
 			if perr != nil || n <= 0 {
 				return "", "", 0, nil, errors.New("invalid timestamp")
 			}
 			ts = n
 		case "sig":
-			dec, derr := base64.RawURLEncoding.DecodeString(val)
+			if strings.ContainsAny(val, "\r\n") {
+				return "", "", 0, nil, errors.New("invalid sig")
+			}
+			dec, derr := base64.RawURLEncoding.Strict().DecodeString(val)
 			if derr != nil || len(dec) != ed25519.SignatureSize {
 				return "", "", 0, nil, errors.New("invalid sig")
 			}
@@ -281,7 +336,44 @@ func parseSignatureV2(raw string) (plane, kid string, ts int64, sig []byte, err 
 			return "", "", 0, nil, errors.New("unknown signature field")
 		}
 	}
+	if !seen["plane"] || !seen["kid"] || !seen["t"] || !seen["sig"] {
+		return "", "", 0, nil, errors.New("incomplete signature header")
+	}
 	return plane, kid, ts, sig, nil
+}
+
+func isStrictPosInt(s string) bool {
+	if len(s) == 0 || s[0] < '1' || s[0] > '9' {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func parseAuthorities(raw string) (map[string]bool, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	out := map[string]bool{}
+	for _, item := range strings.Split(raw, ",") {
+		a := strings.ToLower(strings.TrimSpace(item))
+		if a == "" {
+			continue
+		}
+		for i := 0; i < len(a); i++ {
+			b := a[i]
+			if b <= 0x20 || b >= 0x7f || b == '/' || b == '?' || b == '#' || b == '@' {
+				return nil, fmt.Errorf("invalid authority %q: want host[:port] without scheme, path, or whitespace", item)
+			}
+		}
+		out[a] = true
+	}
+	return out, nil
 }
 
 func parsePublicKeys(raw string) (map[string]ed25519.PublicKey, error) {
@@ -304,7 +396,10 @@ func parsePublicKeys(raw string) (map[string]ed25519.PublicKey, error) {
 		} else {
 			kid, b64 = "", item
 		}
-		pub, err := base64.RawURLEncoding.DecodeString(b64)
+		if strings.ContainsAny(b64, "\r\n") {
+			return nil, errors.New("public key must be base64url-encoded 32-byte Ed25519 key")
+		}
+		pub, err := base64.RawURLEncoding.Strict().DecodeString(b64)
 		if err != nil || len(pub) != ed25519.PublicKeySize {
 			return nil, errors.New("public key must be base64url-encoded 32-byte Ed25519 key")
 		}
