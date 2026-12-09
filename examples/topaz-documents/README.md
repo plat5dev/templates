@@ -1,6 +1,6 @@
 # Topaz ReBAC Documents Example
 
-A complete, standalone record-level authorization example combining Plat5 with [Topaz](https://www.topaz.sh/) (OpenID AuthZEN 1.0):
+Standalone record-level authorization example combining Plat5 with [Topaz](https://www.topaz.sh/) (OpenID AuthZEN 1.0):
 
 - **External ReBAC authorizer** (`plat5.yml`, `authorizer/`): Topaz Directory v3 evaluates both Plat5 hierarchy permissions (`organization_read`, `project_read`, …) and record-level document permissions (`docs_read`, `docs_write`, `docs_delete`). Directory writes require API key auth (`TOPAZ_API_KEY`).
 - **Documents API** (`api/`): Go + Fiber service that manages documents and sharing relationships (with strict owner-only escalation/revocation guards and last-owner protection), wraps node creation routes to seed Topaz tuples, and cleans up relations on `node.purged` / `member.removed` / `user.deleted` lifecycle events.
@@ -25,7 +25,7 @@ plat5 start
 
 ## Walkthrough (`curl`)
 
-After `plat5 start` finishes, print the seeded dev user's API key (`plat5 status`) and exercise the full ReBAC flow through the gateway (`http://localhost:5400`):
+After `plat5 start` finishes, copy the seeded dev user's API key from `plat5 status` and walk through the ReBAC flow via the gateway (`http://localhost:5400`):
 
 ```bash
 KEY="plat5-uk-1-..."  # copy the personal key from `plat5 status`

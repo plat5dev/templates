@@ -1,6 +1,6 @@
 # Customer console (Solid + TanStack + UI SDK)
 
-A general-purpose starter customer console for Plat5 API projects. It talks to Plat5 through the **gateway** and signs in with your IdP (browser OAuth/PKCE): account settings, personal API keys, hierarchy browsing, members, access bindings, invite links, service accounts and keys, and audit logs.
+Starter customer console for Plat5 API projects. Authenticates via browser OAuth/PKCE against your IdP and talks to Plat5 through the **gateway**, covering account settings, personal API keys, hierarchy browsing, members, access bindings, invite links, service accounts and keys, and audit logs.
 
 `plat5 init` (or `plat5 add solid-customer-console`) renders `src/api/tree.ts` from your `plat5.yml` hierarchy and authz mode, so the console adapts to any node tree out of the box. Fork it, rebrand it, and register your own domain pages in `src/appPages.tsx`.
 
@@ -23,7 +23,7 @@ bun run dev          # http://127.0.0.1:3001
 
 Defaults match `plat5 start` in Vite dev mode only: gateway `:5400`, Auth `:5401`, console `:3001` (beside the API on `:3000`). Sign in locally as `dev@example.com` / `password`.
 
-Both Auth and the gateway must allow `http://localhost:3001`: locally `plat5 start` derives CORS and redirect origins from `app.web` (plus any extra `auth.origins`) in `plat5.local.yml`, or you can set `CORS_ALLOWED_ORIGINS` in `.env.local`; in production set `CORS_ALLOWED_ORIGINS` on the gateway and register `<origin>/callback` on your IdP.
+Both Auth and the gateway must allow `http://localhost:3001`. Locally, `plat5 start` derives CORS and redirect origins from `app.web` (plus any extra `auth.origins`) in `plat5.local.yml`, or you can set `CORS_ALLOWED_ORIGINS` in `.env.local`. In production, set `CORS_ALLOWED_ORIGINS` on the gateway and register `<origin>/callback` on your IdP.
 
 ## Structure
 
@@ -47,7 +47,7 @@ src/
 
 ## Production image
 
-The `Dockerfile` builds a static SPA served by non-root `nginxinc/nginx-unprivileged` (UID `101`) on `:8080` (`docker build -t my-console .`). Container environment variables are written to `/tmp/config.js` (served at `/config.js`) at startup (`docker/config.sh`), so one image serves any environment. Production builds refuse to boot with a clear configuration error screen if required settings are omitted (localhost defaults apply in `bun run dev` only):
+The `Dockerfile` builds a static SPA served by non-root `nginxinc/nginx-unprivileged` (UID `101`) on `:8080` (`docker build -t my-console .`). At startup, `docker/config.sh` writes container environment variables to `/tmp/config.js` (served at `/config.js`), so one image works across environments. Production builds show a configuration error screen and refuse to boot if required settings are missing (localhost defaults apply in `bun run dev` only):
 
 | Container env | Build-time (`VITE_*`) | Dev default | Notes |
 |---|---|---|---|
@@ -61,13 +61,13 @@ The `Dockerfile` builds a static SPA served by non-root `nginxinc/nginx-unprivil
 
 ## Production security note (SPA vs. BFF)
 
-This starter console is a static SPA that authenticates with OAuth 2.0 / OIDC **Authorization Code + PKCE** and holds access tokens in browser storage (`sessionStorage`) for zero-backend simplicity. It ships with hardened defaults:
+This starter console is a static SPA using OAuth 2.0 / OIDC **Authorization Code + PKCE** with access tokens in `sessionStorage` for zero-backend simplicity. Hardened defaults include:
 
 - Non-root `nginxinc/nginx-unprivileged` (UID `101`) with strict `Content-Security-Policy` (`script-src 'self'`, no `'unsafe-inline'` scripts; pre-paint theme runs from `/theme.js`).
 - Same-origin `safeReturnTo` redirect guard and explicit click-to-accept invite acceptance (with a 15-minute `SameSite=Lax` invite TTL).
 - Best-effort RFC 7009 token revocation (`revocation_endpoint`) and OIDC RP-Initiated Logout (`end_session_endpoint`) on sign-out.
 
-**Trade-off:** Because a pure SPA holds bearer tokens in browser memory/storage, any script executing in the console's origin (for example via an XSS vulnerability or a compromised front-end dependency) can read and exfiltrate the active token. For higher-sensitivity production deployments, place a thin **Backend-for-Frontend (BFF)** in front of the SPA that completes OAuth/OIDC server-side, stores tokens server-side behind `HttpOnly; Secure; SameSite=Lax` cookies, and injects `Authorization: Bearer` headers on upstream gateway calls so browser JavaScript never touches raw tokens.
+**Trade-off:** Because a pure SPA stores bearer tokens in browser storage, any script executing in the console's origin (for example via XSS or a compromised front-end dependency) can read and exfiltrate the active token. For higher-sensitivity production deployments, place a thin **Backend-for-Frontend (BFF)** in front of the SPA to handle OAuth/OIDC server-side, store tokens behind `HttpOnly; Secure; SameSite=Lax` cookies, and inject `Authorization: Bearer` headers on upstream gateway calls so browser JavaScript never touches raw tokens.
 
 ## Quality checks
 

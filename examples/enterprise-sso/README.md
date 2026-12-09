@@ -1,6 +1,6 @@
 # Enterprise SSO Example
 
-A complete, standalone enterprise multi-tenant example showing advanced `plat5.yml` features alongside plane-separated Keycloak SSO and AuthZEN operator authorization:
+Standalone enterprise example demonstrating advanced `plat5.yml` features alongside plane-separated Keycloak SSO and AuthZEN operator authorization:
 
 - **3-level hierarchy** (`plat5.yml`): `organization → project → environment`.
 - **Enterprise access & limits** (`plat5.yml`): root-scoped `custom_roles`, SSO `policy_claims` (`amr`, `idp_connection`), and tiered `rate_limits` (`free`, `pro`, `enterprise`).
@@ -44,7 +44,7 @@ plat5 start
 
 ## Walkthrough (`curl`)
 
-ROPC (`grant_type=password`) is intentionally disabled. Use OAuth 2.0 `client_credentials` from the CLI clients to exercise both planes after `plat5 start`:
+ROPC (`grant_type=password`) is disabled. Use OAuth 2.0 `client_credentials` from the CLI clients to exercise both planes after `plat5 start`:
 
 ```bash
 # 1. Mint a customer JWT (realm: plat5-customer, emits aud=plat5, amr, idp_connection)

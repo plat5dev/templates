@@ -4,7 +4,7 @@ Official starter **templates** and standalone runnable **examples** for the [Pla
 
 ## Service Templates (`type: service`, multi-instance via `--as <name>`)
 
-Domain-free skeletons with readiness health checks and a clean `/<service>` route adapted to your `plat5.yml` root kind — ideal for adding independent domain services (`orders`, `billing`, `notifications`, …).
+Domain-free skeletons with readiness checks and a `/<service>` route adapted to your `plat5.yml` root kind, ready for adding independent domain services (`orders`, `billing`, `notifications`, …).
 
 | Path | Stack | Notes |
 |------|-------|-------|
@@ -14,7 +14,7 @@ Domain-free skeletons with readiness health checks and a clean `/<service>` rout
 
 ## Console Templates (`customer-console`, `operator-console`)
 
-General-purpose, hierarchy-adaptive starter consoles rendered from your `plat5.yml` with clean extension hooks (`src/appPages.tsx`, `src/appTabs.tsx`) for your own domain views.
+Hierarchy-adaptive starter consoles rendered from your `plat5.yml` with extension hooks (`src/appPages.tsx`, `src/appTabs.tsx`) for your own domain views.
 
 | Path | Type | Stack |
 |------|------|-------|
