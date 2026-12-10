@@ -1,0 +1,102 @@
+# Local Topaz v2 config for Plat5 OpenID AuthZEN 1.0 authorization (topaz 0.33.28).
+# Plaintext HTTP on the private compose network:
+#   :9393 — Directory v3 REST API (/api/v3/directory/*) & OpenID AuthZEN 1.0 (/access/v1/evaluation(s))
+#
+# Directory v3 read/write/manifest endpoints require `Authorization: basic ${TOPAZ_API_KEY}`.
+# Only read-only AuthZEN evaluation RPCs are open on the private compose network because
+# Plat5's gateway/identity AuthZEN client sends Bearer auth while Topaz v0.33 API key auth
+# expects Basic auth. In production, keep Topaz strictly on an internal/mTLS network and do
+# not publish :9393 to untrusted hosts.
+version: 2
+
+logging:
+  prod: false
+  log_level: info
+
+directory:
+  db_path: /data/topaz-directory.db
+  request_timeout: 5s
+
+remote_directory:
+  address: "0.0.0.0:9292"
+  insecure: true
+  no_tls: true
+  api_key: "${TOPAZ_API_KEY}"
+
+auth:
+  keys:
+    - "${TOPAZ_API_KEY}"
+  options:
+    default:
+      enable_api_key: true
+      enable_anonymous: false
+    overrides:
+      paths:
+        - /authzen.access.v1.Access/Evaluation
+        - /authzen.access.v1.Access/Evaluations
+      override:
+        enable_api_key: false
+        enable_anonymous: true
+
+api:
+  health:
+    listen_address: "0.0.0.0:9494"
+  services:
+    model:
+      grpc:
+        listen_address: "0.0.0.0:9292"
+      gateway:
+        listen_address: "0.0.0.0:9393"
+        http: true
+        read_timeout: 2s
+        read_header_timeout: 2s
+        write_timeout: 2s
+        idle_timeout: 30s
+    reader:
+      needs:
+        - model
+      grpc:
+        listen_address: "0.0.0.0:9292"
+      gateway:
+        listen_address: "0.0.0.0:9393"
+        http: true
+        read_timeout: 2s
+        read_header_timeout: 2s
+        write_timeout: 2s
+        idle_timeout: 30s
+    writer:
+      needs:
+        - model
+      grpc:
+        listen_address: "0.0.0.0:9292"
+      gateway:
+        listen_address: "0.0.0.0:9393"
+        http: true
+        read_timeout: 2s
+        read_header_timeout: 2s
+        write_timeout: 2s
+        idle_timeout: 30s
+    exporter:
+      needs:
+        - model
+      grpc:
+        listen_address: "0.0.0.0:9292"
+      gateway:
+        listen_address: "0.0.0.0:9393"
+        http: true
+        read_timeout: 2s
+        read_header_timeout: 2s
+        write_timeout: 2s
+        idle_timeout: 30s
+    importer:
+      needs:
+        - model
+      grpc:
+        listen_address: "0.0.0.0:9292"
+      gateway:
+        listen_address: "0.0.0.0:9393"
+        http: true
+        read_timeout: 2s
+        read_header_timeout: 2s
+        write_timeout: 2s
+        idle_timeout: 30s

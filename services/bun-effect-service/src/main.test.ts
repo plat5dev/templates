@@ -7,7 +7,9 @@ import {
   createSignatureVerifierFromEnv,
 } from "./plat5.ts";
 
-const BASE_PATH = "/[[.RootKind.Collection]]/org-1/[[.ServiceName]]";
+[[if .RootKind.Name]]const BASE_PATH = "/[[.RootKind.Collection]]/org-1/[[.ServiceName]]";
+[[else]]const BASE_PATH = "/users/usr-1/[[.ServiceName]]";
+[[end]]
 
 function rawEd25519PublicB64(pub: KeyObject): string {
   const der = pub.export({ format: "der", type: "spki" });
@@ -96,20 +98,28 @@ describe("[[.ServiceName]]", () => {
     const getRes = await handler(
       new Request(`http://svc.internal:3000${BASE_PATH}`, {
         headers: {
-          "X-Plat5-Member-Id": "mem-1",
-          "X-Plat5-Operator-Id": "op-1",
+[[if .RootKind.Name]]          "X-Plat5-Member-Id": "mem-1",
+[[else]]          "X-Plat5-User-Id": "usr-1",
+[[end]]          "X-Plat5-Operator-Id": "op-1",
           "X-Request-ID": "req-1",
         },
       }),
     );
     expect(getRes.status).toBe(200);
-    expect(await getRes.json()).toEqual({
+[[if .RootKind.Name]]    expect(await getRes.json()).toEqual({
       service: "[[.ServiceName]]",
       "[[.RootKind.Name]]_id": "org-1",
       member_id: "mem-1",
       operator_id: "op-1",
       request_id: "req-1",
     });
+[[else]]    expect(await getRes.json()).toEqual({
+      service: "[[.ServiceName]]",
+      user_id: "usr-1",
+      operator_id: "op-1",
+      request_id: "req-1",
+    });
+[[end]]
 
     const badRes = await handler(
       new Request(`http://svc.internal:3000${BASE_PATH}/items`, {
@@ -125,14 +135,17 @@ describe("[[.ServiceName]]", () => {
     const postRes = await handler(
       new Request(`http://svc.internal:3000${BASE_PATH}/items`, {
         method: "POST",
-        headers: { "content-type": "application/json", "X-Plat5-Member-Id": "mem-1" },
-        body: JSON.stringify({ name: "Widget" }),
+[[if .RootKind.Name]]        headers: { "content-type": "application/json", "X-Plat5-Member-Id": "mem-1" },
+[[else]]        headers: { "content-type": "application/json", "X-Plat5-User-Id": "usr-1" },
+[[end]]        body: JSON.stringify({ name: "Widget" }),
       }),
     );
     expect(postRes.status).toBe(201);
     const created = (await postRes.json()) as { id: string; name: string; created_by: string };
     expect(created.name).toBe("Widget");
-    expect(created.created_by).toBe("mem-1");
+[[if .RootKind.Name]]    expect(created.created_by).toBe("mem-1");
+[[else]]    expect(created.created_by).toBe("usr-1");
+[[end]]
     expect(postRes.headers.get(HEADER_AUDIT_CREATED)).toBe(created.id);
     expect(postRes.headers.get(HEADER_AUDIT_DETAILS)).toContain('"name":"Widget"');
   });

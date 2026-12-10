@@ -10,7 +10,9 @@ import {
   createSignatureVerifierFromEnv,
 } from "./plat5.ts";
 
-const BASE_PATH = "/[[.RootKind.Collection]]/org-1/[[.ServiceName]]";
+[[if .RootKind.Name]]const BASE_PATH = "/[[.RootKind.Collection]]/org-1/[[.ServiceName]]";
+[[else]]const BASE_PATH = "/users/usr-1/[[.ServiceName]]";
+[[end]]
 const EMPTY_BODY_DIGEST = "sha-256=:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=:";
 
 function compareUtf8(a: string, b: string): number {
@@ -94,15 +96,17 @@ describe("[[.ServiceName]]", () => {
       method: "GET",
       url: BASE_PATH,
       headers: {
-        "x-plat5-member-id": "mem-1",
-        "x-plat5-operator-id": "op-1",
+[[if .RootKind.Name]]        "x-plat5-member-id": "mem-1",
+[[else]]        "x-plat5-user-id": "usr-1",
+[[end]]        "x-plat5-operator-id": "op-1",
         "x-request-id": "req-1",
       },
     });
     assert.equal(getRes.statusCode, 200);
     const getBody = getRes.json();
-    assert.equal(getBody.member_id, "mem-1");
-    assert.equal(getBody.operator_id, "op-1");
+[[if .RootKind.Name]]    assert.equal(getBody.member_id, "mem-1");
+[[else]]    assert.equal(getBody.user_id, "usr-1");
+[[end]]    assert.equal(getBody.operator_id, "op-1");
     assert.equal(getBody.request_id, "req-1");
 
     const badRes = await app.inject({
@@ -117,13 +121,16 @@ describe("[[.ServiceName]]", () => {
     const postRes = await app.inject({
       method: "POST",
       url: `${BASE_PATH}/items`,
-      headers: { "content-type": "application/json", "x-plat5-member-id": "mem-1" },
-      payload: JSON.stringify({ name: "Widget" }),
+[[if .RootKind.Name]]      headers: { "content-type": "application/json", "x-plat5-member-id": "mem-1" },
+[[else]]      headers: { "content-type": "application/json", "x-plat5-user-id": "usr-1" },
+[[end]]      payload: JSON.stringify({ name: "Widget" }),
     });
     assert.equal(postRes.statusCode, 201);
     const created = postRes.json();
     assert.equal(created.name, "Widget");
-    assert.equal(created.created_by, "mem-1");
+[[if .RootKind.Name]]    assert.equal(created.created_by, "mem-1");
+[[else]]    assert.equal(created.created_by, "usr-1");
+[[end]]
     assert.equal(postRes.headers[HEADER_AUDIT_CREATED.toLowerCase()], created.id);
     assert.match(String(postRes.headers[HEADER_AUDIT_DETAILS.toLowerCase()]), /"name":"Widget"/);
 

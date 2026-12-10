@@ -38,7 +38,7 @@ export function createApps(opts: AppOptions = {}) {
   });
   registerSignatureHook(app, opts.verifier ?? null);
 
-  const base = `/[[.RootKind.Collection]]/:node_id${routePrefix}`;
+[[if .RootKind.Name]]  const base = `/[[.RootKind.Collection]]/:node_id${routePrefix}`;
 
   app.get<{ Params: { node_id: string } }>(base, async (req) => {
     const p5 = extractPlat5Context(req);
@@ -50,6 +50,18 @@ export function createApps(opts: AppOptions = {}) {
       request_id: p5.requestId,
     };
   });
+[[else]]  const base = `/users/:node_id${routePrefix}`;
+
+  app.get<{ Params: { node_id: string } }>(base, async (req) => {
+    const p5 = extractPlat5Context(req);
+    return {
+      service: serviceName,
+      user_id: req.params.node_id,
+      operator_id: p5.operatorId,
+      request_id: p5.requestId,
+    };
+  });
+[[end]]
 
   app.post<{ Params: { node_id: string }; Body: unknown }>(`${base}/items`, async (req, reply) => {
     const body = req.body;
@@ -77,9 +89,11 @@ export function createApps(opts: AppOptions = {}) {
     return reply.code(201).send({
       id,
       name,
-      "[[.RootKind.Name]]_id": req.params.node_id,
+[[if .RootKind.Name]]      "[[.RootKind.Name]]_id": req.params.node_id,
       created_by: p5.memberId,
-    });
+[[else]]      user_id: req.params.node_id,
+      created_by: p5.userId,
+[[end]]    });
   });
 
   const internal = Fastify({ logger: false });

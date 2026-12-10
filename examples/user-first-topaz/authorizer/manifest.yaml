@@ -1,0 +1,15 @@
+model:
+  version: 3
+
+types:
+  user: {}
+
+  todo:
+    relations:
+      owner: user
+      editor: user
+      viewer: user
+    permissions:
+      todos_read: viewer | editor | owner
+      todos_write: editor | owner
+      todos_delete: owner

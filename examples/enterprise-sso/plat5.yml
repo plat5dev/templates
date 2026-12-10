@@ -1,54 +1,93 @@
-creator_role: admin
-custom_roles:
-  permissions:
-    audit:read:
-      bindable_at:
-        - organization
-        - project
-      description: Read organization and project audit logs
-    organization:bindings:write:
-      assignable: false
-      description: Manage organization access bindings, groups, and security policy
-    organization:read:
-      bindable_at:
-        - organization
-      description: Read organization metadata
-    project:bindings:write:
-      assignable: false
-      description: Manage project access bindings and service accounts
-    project:read:
+tenancy:
+  deletion_grace: 30d
+  reserved_slugs:
+    - new
+    - settings
+    - api
+    - admin
+  policy_claims:
+    - amr
+    - idp_connection
+  kinds:
+    environment:
+      bind_creator: false
+      list_permission: project:read
+      parent: project
+      path: /envs/{environment}
+    organization:
+      list_permission: organization:read
+      path: /orgs/{organization}
+    project:
+      bind_creator: false
+      list_permission: project:read
+      parent: organization
+      path: /projects/{project}
+  roles:
+    admin:
       bindable_at:
         - organization
         - project
         - environment
-      description: Read projects and environments
-    project:write:
+      permissions:
+        - '*'
+    developer:
       bindable_at:
         - organization
         - project
         - environment
-      description: Modify projects and environments
+      includes:
+        - member
+      permissions:
+        - project:read
+        - project:write
+        - project:bindings:read
+    member:
+      bindable_at:
+        - organization
+      permissions:
+        - organization:read
+    viewer:
+      bindable_at:
+        - organization
+        - project
+        - environment
+      includes:
+        - member
+      permissions:
+        - project:read
+  creator_role: admin
+  custom_roles:
+    permissions:
+      audit:read:
+        bindable_at:
+          - organization
+          - project
+        description: Read organization and project audit logs
+      organization:bindings:write:
+        assignable: false
+        description: Manage organization access bindings, groups, and security policy
+      organization:read:
+        bindable_at:
+          - organization
+        description: Read organization metadata
+      project:bindings:write:
+        assignable: false
+        description: Manage project access bindings and service accounts
+      project:read:
+        bindable_at:
+          - organization
+          - project
+          - environment
+        description: Read projects and environments
+      project:write:
+        bindable_at:
+          - organization
+          - project
+          - environment
+        description: Modify projects and environments
 defaults:
   rate_limit:
     - standard
-deletion_grace: 30d
-kinds:
-  environment:
-    bind_creator: false
-    list_permission: project:read
-    parent: project
-    path: /envs/{environment}
-  organization:
-    list_permission: organization:read
-    path: /orgs/{organization}
-  project:
-    bind_creator: false
-    list_permission: project:read
-    parent: organization
-    path: /projects/{project}
-policy_claims:
-  - amr
-  - idp_connection
 rate_limits:
   standard:
     requests: 100
@@ -63,44 +102,6 @@ rate_limits:
         requests: 500
         window: 1s
     window: 1s
-reserved_slugs:
-  - new
-  - settings
-  - api
-  - admin
-roles:
-  admin:
-    bindable_at:
-      - organization
-      - project
-      - environment
-    permissions:
-      - '*'
-  developer:
-    bindable_at:
-      - organization
-      - project
-      - environment
-    includes:
-      - member
-    permissions:
-      - project:read
-      - project:write
-      - project:bindings:read
-  member:
-    bindable_at:
-      - organization
-    permissions:
-      - organization:read
-  viewer:
-    bindable_at:
-      - organization
-      - project
-      - environment
-    includes:
-      - member
-    permissions:
-      - project:read
 identity: true
 audit: true
 services:

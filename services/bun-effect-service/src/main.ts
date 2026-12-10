@@ -101,8 +101,11 @@ function decodeCreateItem(req: Request, rawBody: Buffer): Effect.Effect<{ name: 
 export function createPublicHandler(cfg: ServiceConfig): (req: Request) => Promise<Response> {
   const prefix = `/${cfg.routePrefix.replace(/^\/+|\/+$/g, "")}`;
   const escaped = escapeRegex(prefix);
-  const rootPattern = new RegExp(`^/[[.RootKind.Collection]]/([^/]+)${escaped}$`);
+[[if .RootKind.Name]]  const rootPattern = new RegExp(`^/[[.RootKind.Collection]]/([^/]+)${escaped}$`);
   const itemsPattern = new RegExp(`^/[[.RootKind.Collection]]/([^/]+)${escaped}/items$`);
+[[else]]  const rootPattern = new RegExp(`^/users/([^/]+)${escaped}$`);
+  const itemsPattern = new RegExp(`^/users/([^/]+)${escaped}/items$`);
+[[end]]
 
   const handleRequest = (req: Request): Effect.Effect<Response, Plat5Error> =>
     Effect.gen(function* () {
@@ -120,14 +123,20 @@ export function createPublicHandler(cfg: ServiceConfig): (req: Request) => Promi
 
       const rootMatch = req.method === "GET" ? url.pathname.match(rootPattern) : null;
       if (rootMatch) {
-        return Response.json({
+[[if .RootKind.Name]]        return Response.json({
           service: cfg.serviceName,
           "[[.RootKind.Name]]_id": rootMatch[1],
           member_id: p5.memberId,
           operator_id: p5.operatorId,
           request_id: p5.requestId,
         });
-      }
+[[else]]        return Response.json({
+          service: cfg.serviceName,
+          user_id: rootMatch[1],
+          operator_id: p5.operatorId,
+          request_id: p5.requestId,
+        });
+[[end]]      }
 
       const itemsMatch = req.method === "POST" ? url.pathname.match(itemsPattern) : null;
       if (itemsMatch) {
@@ -137,9 +146,11 @@ export function createPublicHandler(cfg: ServiceConfig): (req: Request) => Promi
           {
             id,
             name: input.name,
-            "[[.RootKind.Name]]_id": itemsMatch[1],
+[[if .RootKind.Name]]            "[[.RootKind.Name]]_id": itemsMatch[1],
             created_by: p5.memberId,
-          },
+[[else]]            user_id: itemsMatch[1],
+            created_by: p5.userId,
+[[end]]          },
           {
             status: 201,
             headers: buildAuditHeaders({

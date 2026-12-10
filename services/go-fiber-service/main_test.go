@@ -15,7 +15,9 @@ import (
 	"time"
 )
 
-const testBasePath = "/[[.RootKind.Collection]]/org-1/[[.ServiceName]]"
+[[if .RootKind.Name]]const testBasePath = "/[[.RootKind.Collection]]/org-1/[[.ServiceName]]"
+[[else]]const testBasePath = "/users/usr-1/[[.ServiceName]]"
+[[end]]
 
 func TestHealthEndpoints(t *testing.T) {
 	h := newInternalHandler()
@@ -33,8 +35,9 @@ func TestContextExtractionAndCreateItem(t *testing.T) {
 
 	// GET extracts typed X-Plat5-* headers.
 	req := httptest.NewRequest(http.MethodGet, testBasePath, nil)
-	req.Header.Set("X-Plat5-Member-Id", "mem-1")
-	req.Header.Set("X-Plat5-Operator-Id", "op-1")
+[[if .RootKind.Name]]	req.Header.Set("X-Plat5-Member-Id", "mem-1")
+[[else]]	req.Header.Set("X-Plat5-User-Id", "usr-1")
+[[end]]	req.Header.Set("X-Plat5-Operator-Id", "op-1")
 	req.Header.Set("X-Request-ID", "req-1")
 	res, err := app.Test(req)
 	if err != nil || res.StatusCode != http.StatusOK {
@@ -44,8 +47,9 @@ func TestContextExtractionAndCreateItem(t *testing.T) {
 	if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
 		t.Fatal(err)
 	}
-	if got["member_id"] != "mem-1" || got["operator_id"] != "op-1" || got["request_id"] != "req-1" {
-		t.Fatalf("unexpected context payload: %+v", got)
+[[if .RootKind.Name]]	if got["member_id"] != "mem-1" || got["operator_id"] != "op-1" || got["request_id"] != "req-1" {
+[[else]]	if got["user_id"] != "usr-1" || got["operator_id"] != "op-1" || got["request_id"] != "req-1" {
+[[end]]		t.Fatalf("unexpected context payload: %+v", got)
 	}
 
 	// POST validates body and sets audit headers.
@@ -59,8 +63,9 @@ func TestContextExtractionAndCreateItem(t *testing.T) {
 
 	ok := httptest.NewRequest(http.MethodPost, testBasePath+"/items", strings.NewReader(`{"name":"Widget"}`))
 	ok.Header.Set("Content-Type", "application/json")
-	ok.Header.Set("X-Plat5-Member-Id", "mem-1")
-	res, err = app.Test(ok)
+[[if .RootKind.Name]]	ok.Header.Set("X-Plat5-Member-Id", "mem-1")
+[[else]]	ok.Header.Set("X-Plat5-User-Id", "usr-1")
+[[end]]	res, err = app.Test(ok)
 	if err != nil || res.StatusCode != http.StatusCreated {
 		t.Fatalf("POST item: err=%v status=%d", err, res.StatusCode)
 	}
@@ -68,8 +73,9 @@ func TestContextExtractionAndCreateItem(t *testing.T) {
 	if err := json.NewDecoder(res.Body).Decode(&created); err != nil {
 		t.Fatal(err)
 	}
-	if created["id"] == "" || created["name"] != "Widget" || created["created_by"] != "mem-1" {
-		t.Fatalf("unexpected created item: %+v", created)
+[[if .RootKind.Name]]	if created["id"] == "" || created["name"] != "Widget" || created["created_by"] != "mem-1" {
+[[else]]	if created["id"] == "" || created["name"] != "Widget" || created["created_by"] != "usr-1" {
+[[end]]		t.Fatalf("unexpected created item: %+v", created)
 	}
 	if res.Header.Get(headerAuditCreated) != created["id"] {
 		t.Fatalf("X-Plat5-Audit-Created = %q, want %q", res.Header.Get(headerAuditCreated), created["id"])

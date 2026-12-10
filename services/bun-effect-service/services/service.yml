@@ -2,7 +2,7 @@
 [[.ServiceName]]:
   url: http://[[.ServiceName]]:3000
   scopes:
-    [[.RootKind.Name]]:
+[[if .RootKind.Name]]    [[.RootKind.Name]]:
       upstream_prefix: /[[.RootKind.Collection]]/{[[.RootKind.Name]].id}
       routes:
         - path: /[[.ServiceName]]
@@ -11,3 +11,14 @@
         - path: /[[.ServiceName]]/items
           methods:
             POST: { permissions: [[.Perm .RootKind.Name "write"]] }
+[[else]]    user:
+      path_prefix: /api
+      upstream_prefix: /users/{user.id}
+      routes:
+        - path: /[[.ServiceName]]
+          methods:
+            GET: { credential_permissions: [[.Perm .ServiceName "read"]] }
+        - path: /[[.ServiceName]]/items
+          methods:
+            POST: { credential_permissions: [[.Perm .ServiceName "write"]] }
+[[end]]

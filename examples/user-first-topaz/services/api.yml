@@ -1,0 +1,32 @@
+# The API's routes (https://github.com/plat5dev/plat5/blob/master/docs/reference/config/services.md):
+# - Collection routes use credential_permissions (admitted user + optional API key/JWT narrowing;
+#   the service filters GET /api/todos via Topaz).
+# - Record-level routes declare permissions + resource: { type: todo, id: "{todo_id}" } so the
+#   Plat5 gateway enforces AuthZEN (subject.type = "user") before forwarding and automatically
+#   tags audit events with resource = "todo:<todo_id>".
+api:
+  url: http://api:3000
+  scopes:
+    user:
+      path_prefix: /api
+      upstream_prefix: /api
+      routes:
+        - path: /todos
+          methods:
+            GET:  { credential_permissions: todos_read }
+            POST: { credential_permissions: todos_write }
+        - path: /todos/{todo_id}
+          resource: { type: todo, id: "{todo_id}" }
+          methods:
+            GET:    { permissions: todos_read }
+            PATCH:  { permissions: todos_write }
+            DELETE: { permissions: todos_delete }
+        - path: /todos/{todo_id}/shares
+          resource: { type: todo, id: "{todo_id}" }
+          methods:
+            GET:  { permissions: todos_read }
+            POST: { permissions: todos_write }
+        - path: /todos/{todo_id}/shares/{user_id}
+          resource: { type: todo, id: "{todo_id}" }
+          methods:
+            DELETE: { permissions: todos_write }

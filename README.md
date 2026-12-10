@@ -29,6 +29,7 @@ Self-contained, runnable Plat5 projects you can copy with `plat5 init <dir> --ex
 |------|----------------------|
 | [`examples/tasks-saas`](examples/tasks-saas) | Complete B2B SaaS app: `organization → project`, Go Fiber tasks & profile API, customer console with Tasks + `/learn` probes, and operator console with Tasks tab |
 | [`examples/topaz-documents`](examples/topaz-documents) | Record-level ReBAC document sharing with Topaz Directory v3 (OpenID AuthZEN 1.0) |
+| [`examples/user-first-topaz`](examples/user-first-topaz) | User-first starter with zero `tenancy:`, `scope: user` AuthZEN record-level sharing (Topaz), `credential_permissions`, `X-Plat5-Audit-Resource`, and `POST /internal/users/lookup` |
 | [`examples/enterprise-sso`](examples/enterprise-sso) | 3-level `organization → project → environment` hierarchy, custom roles, SSO `policy_claims`, tiered rate limits, Keycloak SSO, GitHub Actions CI, and staging/prod overlays |
 
 ## Usage

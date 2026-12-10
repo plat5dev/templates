@@ -1,0 +1,2 @@
+include:
+  - authorizer/docker-compose.yml

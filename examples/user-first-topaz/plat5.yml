@@ -1,0 +1,22 @@
+# User-first Plat5 deployment config: no multi-tenant tenancy: block.
+# Record-level sharing on scope: user routes is enforced at the gateway via
+# OpenID AuthZEN 1.0 (Topaz).
+permission_separator: "_"
+
+defaults:
+  rate_limit:
+    - standard
+
+rate_limits:
+  standard:
+    requests: 100
+    window: 1s
+
+authorizer:
+  mode: authzen
+
+identity: true
+audit: true
+
+services:
+  - services/api.yml
